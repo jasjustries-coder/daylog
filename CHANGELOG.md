@@ -116,6 +116,34 @@ Foundation slice:
 - Signed URLs are created per render (not cached between requests).
 - The meal time field is a numeric text field ("1330" → "13:30") so it is always 24-hour.
 
+### Slice A — Tasks, timer, Plan tomorrow, Reflect, Close day (FR-DAY-3, FR-PLAN-1/2, FR-TASK-1–4, FR-JRNL-1–3, FR-MOB-4)
+
+- Today task list: timed tasks in start order, then untimed by priority; category dot, P1–P3, carry count,
+  unplanned flag and tracked time. Tap the circle to toggle done (optimistic); swipe right = done, left = skip
+  (pointer events), with visible buttons as fallback; skip asks for an optional one-line reason.
+- Task detail sheet: done/skip/timer, manual time entries (add, edit, delete with undo, 24-hour input that also
+  accepts `1400`), Markdown notes on the task, edit and delete with undo. "Log time" covers entries with no task.
+- Timer: one running per user (stop-then-insert, retry once on the partial unique index); starting sets the task
+  to `doing`; finishing or skipping a task stops its timer. The running timer bar has a stop button.
+- Plan tomorrow: carry-over list of today's unfinished tasks (all selected, one tap to carry; copies link
+  `carried_from_task_id` and carry count + 1, never twice into the same day); tomorrow's list with add, edit and
+  delete with undo; estimated total.
+- Reflect: three prompts, mood and energy (also on Today), day notes in Markdown (safe renderer in
+  `lib/markdown.ts`: everything escaped, links http/https/mailto only with rel=noopener). Quick add Task → Today's
+  add sheet, Note → Reflect with the composer focused.
+- Close day: full button from 18:00 local, otherwise under "Day options"; an empty reflection redirects to
+  /reflect; a closed day can be reopened.
+- Today, Plan and Reflect grids use `grid-cols-1` on phones so long titles truncate instead of widening the page.
+
+#### Assumptions
+
+- Tasks added on Today default to unplanned (a switch turns it off); tasks added on Plan tomorrow are planned.
+- Carried-over originals stay on today as unfinished; only the copy moves to tomorrow.
+- Manual time entries: times before the day start hour belong to the next calendar date; end must be after start
+  and the start may not be in the future. Deleting a running entry also ends it.
+- Reopening a closed day sets it to `in_progress`.
+- Tapping a mood or energy value sets it; values are not cleared from the picker.
+
 ## Phase 1 — Foundation
 
 - Next.js 16 (App Router, TypeScript strict), Tailwind v4, shadcn/ui scaffold.
