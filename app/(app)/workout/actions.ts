@@ -1,0 +1,64 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { getUserContext, type ServiceContext } from "@/lib/services/context";
+import { exercises, type Exercise } from "@/lib/services/libraries";
+import type { Result } from "@/lib/services/result";
+import * as workouts from "@/lib/services/workouts";
+import type { SetValues } from "@/lib/workouts";
+
+/** Thin server actions over lib/services/workouts: validation lives there, page data refreshes here. */
+async function run<T>(fn: (ctx: ServiceContext) => Promise<Result<T>>): Promise<Result<T>> {
+  const ctx = await getUserContext();
+  const result = await fn(ctx);
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function setGymStatus(input: unknown) {
+  return run((ctx) => workouts.setGymStatus(ctx, input));
+}
+
+export async function startWorkout(input: unknown) {
+  // No refresh: the caller navigates to the new workout.
+  const ctx = await getUserContext();
+  return workouts.startWorkout(ctx, input);
+}
+
+export async function finishWorkout(id: string, input: unknown) {
+  return run((ctx) => workouts.saveWorkoutDetails(ctx, id, input, { finish: true }));
+}
+export async function saveWorkoutDetails(id: string, input: unknown) {
+  return run((ctx) => workouts.saveWorkoutDetails(ctx, id, input));
+}
+export async function deleteWorkout(id: string) {
+  return run((ctx) => workouts.deleteWorkout(ctx, id));
+}
+export async function restoreWorkout(id: string) {
+  return run((ctx) => workouts.restoreWorkout(ctx, id));
+}
+
+export async function addSet(ref: { workout_id: string; exercise_id: string }, input: unknown) {
+  return run((ctx) => workouts.addSet(ctx, ref, input));
+}
+export async function updateSet(id: string, input: unknown) {
+  return run((ctx) => workouts.updateSet(ctx, id, input));
+}
+export async function deleteSet(id: string) {
+  return run((ctx) => workouts.deleteSet(ctx, id));
+}
+export async function restoreSet(id: string) {
+  return run((ctx) => workouts.restoreSet(ctx, id));
+}
+
+/** Prefill source when an exercise is added to a workout: its most recent set elsewhere. */
+export async function lastSetValues(exerciseId: string, workoutId: string): Promise<SetValues | null> {
+  const ctx = await getUserContext();
+  return workouts.getLastSetValues(ctx, exerciseId, workoutId);
+}
+
+/** FR-GYM-4: inline "new exercise" from the workout picker. No refresh; the picker adds it locally. */
+export async function createExerciseInline(input: unknown): Promise<Result<Exercise>> {
+  const ctx = await getUserContext();
+  return exercises.create(ctx, input);
+}
