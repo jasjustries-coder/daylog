@@ -88,6 +88,34 @@ Foundation slice:
 - Start/end times are edited as wall time in the profile time zone; the browser decides 12/24-hour display of the
   native date-time input.
 
+### Food slice (FR-FOOD-1, 2, 3, 4, 7)
+
+- Quick-add "Meal" opens the rear camera directly; after the shot a meal is created (type guessed from the local
+  hour) and `/meal/[id]` opens while the photo compresses and uploads in the background. Today's Food card also
+  has "Snap meal" and "Without photo".
+- Photo pipeline (`lib/photos/`): on-device WebP (≤ 1600 px, q 0.8) plus a ≤ 320 px thumbnail with EXIF
+  orientation applied and metadata dropped; upload to `photos/{user_id}/{yyyy}/{mm}/{uuid}.webp` and
+  `{uuid}_thumb.webp`; IndexedDB retry queue (on `online`, app load and every 30 s) with an "N photos waiting"
+  badge; display through 1-hour signed URLs.
+- `/meal/[id]`: photos (add, view, delete with undo), type, 24-hour time, note, items with kcal/protein required and
+  carbs/fat optional, My Foods search (most used first) with one-tap copy, ×0.5/×1/×1.5/×2 per item, "Save to My
+  Foods" per item and "Save whole meal as combo"; meal delete with undo, then its photo files are removed by a
+  server action.
+- Today's Food card: meals with thumbnail, type, time and kcal; kcal and protein against targets, kcal burned
+  (estimate) and net kcal from `daily_summary`.
+
+#### Assumptions
+
+- Meal type from the hour: breakfast < 11, lunch < 16, snack < 19, dinner after; hours before the day start hour
+  count as a snack. The guess uses the profile time zone on the server.
+- `meal_items.kcal`/macros store the totals for the item's quantity; scale buttons set the quantity to the factor
+  and recompute from one serving (totals ÷ quantity). Saving an item to My Foods saves one serving.
+- Storage `yyyy/mm` comes from the photo's UTC capture time. Browsers that cannot encode WebP upload JPEG (`.jpg`).
+- Photo and meal files are purged by the client 6 s after a delete without Undo; if the app closes first, a
+  sweep on the next app load purges anything deleted more than 30 s earlier.
+- Signed URLs are created per render (not cached between requests).
+- The meal time field is a numeric text field ("1330" → "13:30") so it is always 24-hour.
+
 ## Phase 1 — Foundation
 
 - Next.js 16 (App Router, TypeScript strict), Tailwind v4, shadcn/ui scaffold.

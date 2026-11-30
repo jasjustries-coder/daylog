@@ -1,4 +1,5 @@
 import { Suspense, type ReactNode } from "react";
+import { PhotoQueueRunner } from "@/components/food/photo-queue";
 import { AppNav, NavShell } from "@/components/nav/app-nav";
 import { KeyboardInset } from "@/components/pwa/keyboard-inset";
 import { RunningTimerBar } from "@/components/today/running-timer-bar";
@@ -28,6 +29,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         closeButton={false}
       />
       <KeyboardInset />
+      <PhotoQueueRunner />
     </>
   );
 }

@@ -5,8 +5,12 @@ import Link from "next/link";
 import { Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { MealCameraLabel } from "@/components/food/meal-capture";
 import { cn } from "@/lib/utils";
 import { QUICK_ADD_ACTIONS } from "./actions";
+
+const ROW =
+  "flex min-h-14 items-center gap-4 rounded-xl px-3 py-2 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none";
 
 /** Floating + button on Today that opens the quick-add bottom sheet (≤ 3 taps to log anything common). */
 export function QuickAddSheet() {
@@ -35,14 +39,9 @@ export function QuickAddSheet() {
             <SheetDescription>Log something for today.</SheetDescription>
           </SheetHeader>
           <ul className="grid gap-1 px-2 pb-2">
-            {QUICK_ADD_ACTIONS.map(({ id, label, description, icon: Icon, href, ready }) => (
-              <li key={id}>
-                <Link
-                  href={href}
-                  onClick={() => setOpen(false)}
-                  data-quick-add={id}
-                  className="flex min-h-14 items-center gap-4 rounded-xl px-3 py-2 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-                >
+            {QUICK_ADD_ACTIONS.map(({ id, label, description, icon: Icon, href, ready }) => {
+              const content = (
+                <>
                   <span className="flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
                     <Icon className="size-5" aria-hidden />
                   </span>
@@ -51,9 +50,23 @@ export function QuickAddSheet() {
                     <span className="truncate text-sm text-muted-foreground">{description}</span>
                   </span>
                   {!ready && <Badge variant="secondary">Soon</Badge>}
-                </Link>
-              </li>
-            ))}
+                </>
+              );
+              return (
+                <li key={id}>
+                  {id === "meal" && ready ? (
+                    // Camera first (FR-FOOD-4): opens the rear camera straight from the sheet.
+                    <MealCameraLabel data-quick-add={id} className={ROW} onPicked={() => setOpen(false)}>
+                      {content}
+                    </MealCameraLabel>
+                  ) : (
+                    <Link href={href} onClick={() => setOpen(false)} data-quick-add={id} className={ROW}>
+                      {content}
+                    </Link>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </SheetContent>
       </Sheet>
