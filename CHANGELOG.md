@@ -23,3 +23,6 @@
 - `/api/health` is reached through a `public.health_check()` RPC callable by the anon role; it returns
   the constant 1 and touches no table.
 - The Vercel MCP server was not added; the existing Vercel connector and the Vercel CLI cover setup.
+- Free-tier Supabase cannot customise auth email templates without custom SMTP, so admin invites use the
+  default email: the link returns the session in the URL fragment, read by the client page `/auth/callback`.
+  Magic links use the PKCE `?code=` flow handled server-side by `/auth/confirm`.
