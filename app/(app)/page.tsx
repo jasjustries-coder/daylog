@@ -33,7 +33,7 @@ async function Today() {
     <>
       <DayHeader day={day} today={today} />
       {/* Phone: one column. Tablet: tasks beside gym + food. Desktop: three columns. */}
-      <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div className="flex flex-col gap-4">
           <TaskList {...props} />
         </div>

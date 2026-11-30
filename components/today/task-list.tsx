@@ -1,25 +1,37 @@
-import { ListTodo } from "lucide-react";
-import { EmptyState } from "@/components/empty-state";
+import { getUserContext } from "@/lib/services/context";
+import { listNotes } from "@/lib/services/journal";
+import { categories } from "@/lib/services/libraries";
+import { listTasks } from "@/lib/services/tasks";
+import { getRunningTimer, listTimeEntries } from "@/lib/services/time-entries";
 import { Section } from "./section";
+import { TaskBoard } from "./task-board";
 import type { TodaySectionProps } from "./types";
 
-/** Tasks grouped by planned time. Placeholder until the tasks slice (FR-TASK-1–4, FR-PLAN-1/2). */
-export function TaskList({ summary }: TodaySectionProps) {
-  const planned = summary?.tasks_planned ?? 0;
+/** Tasks grouped by planned time with status, timer, time entries and notes (FR-TASK-1–4, FR-MOB-4). */
+export async function TaskList({ day, profile }: TodaySectionProps) {
+  const ctx = await getUserContext();
+  const [tasks, cats, running, entries] = await Promise.all([
+    listTasks(ctx, day.id),
+    categories.list(ctx),
+    getRunningTimer(ctx),
+    listTimeEntries(ctx, day.id),
+  ]);
+  const notes = await listNotes(
+    ctx,
+    "task",
+    tasks.map((t) => t.id),
+  );
   return (
     <Section title="Tasks" id="tasks">
-      {planned === 0 ? (
-        <EmptyState
-          icon={ListTodo}
-          title="No plan for today"
-          description="Plan it in 2 minutes: add a few tasks with a time and a category."
-          action={{ href: "/plan", label: "Plan today" }}
-        />
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          {summary?.tasks_done ?? 0} of {planned} done
-        </p>
-      )}
+      <TaskBoard
+        dayId={day.id}
+        tasks={tasks}
+        categories={cats.map((c) => ({ id: c.id, name: c.name, color: c.color }))}
+        runningTaskId={running?.taskId ?? null}
+        entries={entries}
+        notes={notes}
+        timeZone={profile.timezone}
+      />
     </Section>
   );
 }
