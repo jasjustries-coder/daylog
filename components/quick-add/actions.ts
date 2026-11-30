@@ -17,7 +17,7 @@ export type QuickAddAction = {
 
 export const QUICK_ADD_ACTIONS: readonly QuickAddAction[] = [
   { id: "task", label: "Task", description: "Add an unplanned task", icon: ListTodo, href: "/plan", ready: false },
-  { id: "meal", label: "Meal", description: "Camera first, then items", icon: Camera, href: "/meal/new", ready: false },
+  { id: "meal", label: "Meal", description: "Camera first, then items", icon: Camera, href: "/#food", ready: true },
   {
     id: "workout",
     label: "Workout",
