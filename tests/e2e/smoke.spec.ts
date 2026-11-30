@@ -88,7 +88,15 @@ test("settings library: add, delete with undo", async ({ page }, info) => {
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(row).toBeVisible();
 
-  // Clean up so repeated runs keep the list short.
+  // Undo persisted: the habit is still there after a reload.
+  await page.waitForLoadState("networkidle");
+  await page.reload();
+  await expect(row).toBeVisible();
+
+  // Clean up and prove the soft delete persisted too.
   await row.getByRole("button", { name: "Delete habit" }).click();
+  await expect(page.getByText("Habit deleted")).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 1, name: "Habits" })).toBeVisible();
   await expect(row).toHaveCount(0);
 });

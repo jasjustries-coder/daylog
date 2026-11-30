@@ -26,7 +26,7 @@ export function ExercisesEditor({ items }: { items: Exercise[] }) {
       noun="Exercise"
       actions={{ create: createExercise, update: updateExercise, remove: deleteExercise, restore: restoreExercise }}
       renderItem={(x) => (
-        <span className="flex flex-col">
+        <span className="flex min-w-0 flex-col">
           <span className="truncate font-medium">{x.name}</span>
           <span className="truncate text-sm text-muted-foreground">
             {[TYPE_LABEL[x.type as keyof typeof TYPE_LABEL] ?? x.type, x.muscle_group, `MET ${x.met}`]

@@ -20,8 +20,8 @@ export function FoodsEditor({ items }: { items: Food[] }) {
       noun="Food"
       actions={{ create: createFood, update: updateFood, remove: deleteFood, restore: restoreFood }}
       renderItem={(f) => (
-        <span className="flex flex-col">
-          <span className="flex items-center gap-2">
+        <span className="flex min-w-0 flex-col">
+          <span className="flex min-w-0 items-center gap-2">
             <span className="truncate font-medium">{f.name}</span>
             {f.is_combo && <Badge variant="secondary">Meal</Badge>}
           </span>

@@ -19,7 +19,7 @@ export function CategoriesEditor({ items }: { items: Category[] }) {
       noun="Category"
       actions={{ create: createCategory, update: updateCategory, remove: deleteCategory, restore: restoreCategory }}
       renderItem={(c) => (
-        <span className="flex items-center gap-3">
+        <span className="flex min-w-0 items-center gap-3">
           <span
             className="size-2.5 shrink-0 rounded-full"
             style={{ backgroundColor: c.color ?? "#64748b" }}

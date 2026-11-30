@@ -20,8 +20,8 @@ export function HabitsEditor({ items }: { items: Habit[] }) {
       noun="Habit"
       actions={{ create: createHabit, update: updateHabit, remove: deleteHabit, restore: restoreHabit }}
       renderItem={(h) => (
-        <span className="flex flex-col">
-          <span className="flex items-center gap-2">
+        <span className="flex min-w-0 flex-col">
+          <span className="flex min-w-0 items-center gap-2">
             <span className="truncate font-medium">{h.name}</span>
             {!h.active && <Badge variant="secondary">Paused</Badge>}
           </span>

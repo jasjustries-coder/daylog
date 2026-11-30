@@ -91,9 +91,12 @@ export function LibraryEditor<Row extends { id: string }>({
       {optimistic.length === 0 ? (
         empty
       ) : (
-        <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {optimistic.map((item) => (
-            <li key={item.id} className="flex items-center gap-2 rounded-xl bg-card p-2 pl-4 ring-1 ring-foreground/10">
+            <li
+              key={item.id}
+              className="flex min-w-0 items-center gap-2 rounded-xl bg-card p-2 pl-4 ring-1 ring-foreground/10"
+            >
               <div className="min-w-0 flex-1">{renderItem(item)}</div>
               <Button
                 variant="ghost"
