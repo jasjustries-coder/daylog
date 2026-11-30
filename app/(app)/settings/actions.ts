@@ -1,0 +1,71 @@
+"use server";
+
+import { refresh } from "next/cache";
+import { getUserContext } from "@/lib/services/context";
+import { categories, exercises, foods, habits } from "@/lib/services/libraries";
+import { updateProfile } from "@/lib/services/profile";
+import type { Result } from "@/lib/services/result";
+
+/** Thin server actions over lib/services: validate there, refresh the page data here. */
+async function run<T>(fn: (ctx: Awaited<ReturnType<typeof getUserContext>>) => Promise<Result<T>>): Promise<Result<T>> {
+  const ctx = await getUserContext();
+  const result = await fn(ctx);
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function saveProfile(input: unknown) {
+  return run((ctx) => updateProfile(ctx, input));
+}
+
+export async function createCategory(input: unknown) {
+  return run((ctx) => categories.create(ctx, input));
+}
+export async function updateCategory(id: string, input: unknown) {
+  return run((ctx) => categories.update(ctx, id, input));
+}
+export async function deleteCategory(id: string) {
+  return run((ctx) => categories.softDelete(ctx, id));
+}
+export async function restoreCategory(id: string) {
+  return run((ctx) => categories.restore(ctx, id));
+}
+
+export async function createExercise(input: unknown) {
+  return run((ctx) => exercises.create(ctx, input));
+}
+export async function updateExercise(id: string, input: unknown) {
+  return run((ctx) => exercises.update(ctx, id, input));
+}
+export async function deleteExercise(id: string) {
+  return run((ctx) => exercises.softDelete(ctx, id));
+}
+export async function restoreExercise(id: string) {
+  return run((ctx) => exercises.restore(ctx, id));
+}
+
+export async function createFood(input: unknown) {
+  return run((ctx) => foods.create(ctx, input));
+}
+export async function updateFood(id: string, input: unknown) {
+  return run((ctx) => foods.update(ctx, id, input));
+}
+export async function deleteFood(id: string) {
+  return run((ctx) => foods.softDelete(ctx, id));
+}
+export async function restoreFood(id: string) {
+  return run((ctx) => foods.restore(ctx, id));
+}
+
+export async function createHabit(input: unknown) {
+  return run((ctx) => habits.create(ctx, input));
+}
+export async function updateHabit(id: string, input: unknown) {
+  return run((ctx) => habits.update(ctx, id, input));
+}
+export async function deleteHabit(id: string) {
+  return run((ctx) => habits.softDelete(ctx, id));
+}
+export async function restoreHabit(id: string) {
+  return run((ctx) => habits.restore(ctx, id));
+}
