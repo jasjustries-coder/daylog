@@ -63,7 +63,7 @@ export function ReflectionForm({ dayId, initial }: { dayId: string; initial: Val
           />
         </div>
       ))}
-      <div className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-10 -mx-1 bg-card px-1 py-2 sm:bottom-0">
+      <div className="pt-1">
         <Button type="submit" className="h-11 w-full" disabled={pending}>
           Save reflection
         </Button>
