@@ -1,4 +1,4 @@
-/** Day score 0–100 as a ring; "–" until there is data (FR-ANL-1). */
+/** Day score 0–100 as a ring; "—" until there is data (FR-ANL-1). */
 export function ScoreRing({ score, size = 56 }: { score: number | null; size?: number }) {
   const stroke = 5;
   const r = (size - stroke) / 2;
@@ -9,7 +9,7 @@ export function ScoreRing({ score, size = 56 }: { score: number | null; size?: n
       className="relative shrink-0"
       style={{ width: size, height: size }}
       role="img"
-      aria-label={score === null ? "No score yet" : `Day score ${score}`}
+      aria-label={score === null ? "Day score: no data yet" : `Day score ${score} out of 100`}
     >
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden>
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-muted" />
@@ -26,7 +26,7 @@ export function ScoreRing({ score, size = 56 }: { score: number | null; size?: n
         />
       </svg>
       <span className="absolute inset-0 flex items-center justify-center text-lg font-semibold tabular-nums">
-        {score ?? "–"}
+        {score ?? "—"}
       </span>
     </div>
   );
