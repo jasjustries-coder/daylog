@@ -47,6 +47,12 @@ async function serverAction(page: Page) {
   return response;
 }
 
+/** Opens Reflect and waits for hydration, so typed text is not replaced by the server-rendered value. */
+async function gotoReflect(page: Page) {
+  await page.goto("/reflect");
+  await expect(page.locator('form[data-hydrated="true"]')).toBeVisible();
+}
+
 async function expectNoHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow, `horizontal overflow on ${page.url()}`).toBeLessThanOrEqual(0);
@@ -325,7 +331,7 @@ test("reflection, mood, energy and a Markdown day note", async ({ page }, info) 
   const well = unique(info, "Went well");
   const note = unique(info, "Note");
   await withDayLock(async () => {
-    await page.goto("/reflect");
+    await gotoReflect(page);
     await page.getByLabel("What went well?").fill(well);
     await page.getByLabel("What didn’t?").fill("Too many meetings");
     await page.getByLabel("What will I change tomorrow?").fill("Block the morning");
@@ -342,6 +348,7 @@ test("reflection, mood, energy and a Markdown day note", async ({ page }, info) 
     await saved;
 
     await page.reload();
+    await expect(page.locator('form[data-hydrated="true"]')).toBeVisible();
     await expect(page.getByLabel("What went well?")).toHaveValue(well);
     await expect(moodRegion.getByRole("radio", { name: "Mood 4 of 5" })).toHaveAttribute("aria-checked", "true");
     await expect(moodRegion.getByRole("radio", { name: "Energy 2 of 5" })).toHaveAttribute("aria-checked", "true");
@@ -376,7 +383,7 @@ test("reflection, mood, energy and a Markdown day note", async ({ page }, info) 
 test("close the day routes to reflect when empty, and reopens", async ({ page }) => {
   await withDayLock(async () => {
     // Empty the reflection first so closing routes to /reflect (and reopen a day left closed by a failed run).
-    await page.goto("/reflect");
+    await gotoReflect(page);
     const reopen = page.getByRole("button", { name: "Reopen day" });
     await expect(page.getByRole("button", { name: /Reopen day|Close day/ })).toBeVisible();
     if (await reopen.isVisible()) {
@@ -408,11 +415,11 @@ test("close the day routes to reflect when empty, and reopens", async ({ page })
     await expect(page.getByText("Day closed. Plan tomorrow when you are ready.")).toBeVisible();
 
     await page.goto("/");
-    await expect(page.getByText("Today · Closed")).toBeVisible();
+    await expect(page.locator('[data-day-status="closed"]')).toBeVisible();
     saved = serverAction(page);
     await page.getByRole("button", { name: "Reopen day" }).click();
     await saved;
-    await expect(page.getByText("Today · In progress")).toBeVisible();
+    await expect(page.locator('[data-day-status="in_progress"]')).toBeVisible();
   });
 });
 
@@ -451,12 +458,13 @@ test("P0 flow: plan → do → log → reflect", async ({ page }, info) => {
     await expect(taskRow(page, title)).toContainText("30m");
 
     // Reflect.
-    await page.goto("/reflect");
+    await gotoReflect(page);
     await page.getByLabel("What went well?").fill(`Finished ${title}`);
     saved = serverAction(page);
     await page.getByRole("button", { name: "Save reflection" }).click();
     await saved;
     await page.reload();
+    await expect(page.locator('form[data-hydrated="true"]')).toBeVisible();
     await expect(page.getByLabel("What went well?")).toHaveValue(`Finished ${title}`);
   });
 });
