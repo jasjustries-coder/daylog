@@ -24,7 +24,7 @@ export const QUICK_ADD_ACTIONS: readonly QuickAddAction[] = [
     description: "Start a session",
     icon: Dumbbell,
     href: "/workout/new",
-    ready: false,
+    ready: true,
   },
   { id: "note", label: "Note", description: "Jot something down", icon: NotebookPen, href: "/reflect", ready: false },
   {
