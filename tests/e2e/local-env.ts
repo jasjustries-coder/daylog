@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 
 /**
  * Environment for e2e runs: the LOCAL Supabase stack only (`supabase start`), never production.
@@ -7,7 +8,8 @@ import { execSync } from "node:child_process";
 export const E2E_PORT = Number(process.env.E2E_PORT ?? 3100);
 export const E2E_BASE_URL = `http://127.0.0.1:${E2E_PORT}`;
 export const E2E_OWNER_EMAIL = "e2e-owner@example.test";
-export const E2E_OWNER_PASSWORD = "e2e-correct-horse-battery-staple";
+/** Fresh per run: global setup sets it on the local test owner and signs in within the same process. */
+export const E2E_OWNER_PASSWORD = randomBytes(18).toString("base64url");
 export const STORAGE_STATE = "tests/e2e/.auth/owner.json";
 
 export function localSupabase() {

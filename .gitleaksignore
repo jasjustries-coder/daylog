@@ -1,0 +1,2 @@
+# Throwaway password for the local-only e2e test user, committed before it became random per run.
+713b0725eeb81c9b71a2a5aedca988372b6790e3:tests/e2e/local-env.ts:generic-api-key:10
