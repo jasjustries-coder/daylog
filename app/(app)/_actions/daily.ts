@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
 import { addDays, todayFor } from "@/lib/day";
 import { getUserContext, type ServiceContext } from "@/lib/services/context";
 import { ensureDay } from "@/lib/services/days";
@@ -98,8 +99,11 @@ export async function setMoodEnergy(dayId: string, input: unknown) {
   return run((ctx) => journal.setMoodEnergy(ctx, dayId, input));
 }
 
+/** Close day (FR-DAY-3). With an empty reflection it goes straight to /reflect (server redirect, no race with refresh). */
 export async function closeDay(dayId: string) {
-  return run((ctx) => journal.closeDay(ctx, dayId));
+  const result = await run((ctx) => journal.closeDay(ctx, dayId));
+  if (result.ok && result.data.reflectionEmpty) redirect("/reflect");
+  return result;
 }
 
 export async function reopenDay(dayId: string) {

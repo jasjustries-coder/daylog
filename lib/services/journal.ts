@@ -60,17 +60,26 @@ export async function reopenDay(ctx: ServiceContext, dayId: unknown): Promise<Re
 
 export async function listNotes(ctx: ServiceContext, entityType: NoteEntityType, entityIds: string[]): Promise<Note[]> {
   if (!NOTE_ENTITY_TYPES.includes(entityType)) throw new ServiceError("Unknown note type");
-  if (entityIds.length === 0) return [];
-  const { data, error } = await ctx.db
-    .from("notes")
-    .select("*")
-    .eq("user_id", ctx.userId)
-    .eq("entity_type", entityType)
-    .in("entity_id", entityIds)
-    .is("deleted_at", null)
-    .order("created_at", { ascending: true });
-  if (error) throw new ServiceError("Could not load notes", error.code);
-  return data ?? [];
+  // Ids travel in the query string, so long lists go in chunks to stay under URL limits.
+  const chunks: string[][] = [];
+  for (let i = 0; i < entityIds.length; i += 100) chunks.push(entityIds.slice(i, i + 100));
+  const results = await Promise.all(
+    chunks.map((ids) =>
+      ctx.db
+        .from("notes")
+        .select("*")
+        .eq("user_id", ctx.userId)
+        .eq("entity_type", entityType)
+        .in("entity_id", ids)
+        .is("deleted_at", null),
+    ),
+  );
+  const notes: Note[] = [];
+  for (const { data, error } of results) {
+    if (error) throw new ServiceError("Could not load notes", error.code);
+    notes.push(...(data ?? []));
+  }
+  return notes.sort((a, b) => a.created_at.localeCompare(b.created_at));
 }
 
 const ENTITY_TABLE = { day: "days", task: "tasks", workout: "workouts", meal: "meals" } as const;

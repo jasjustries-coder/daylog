@@ -126,7 +126,7 @@ async function setDeleted(ctx: ServiceContext, id: unknown, deleted: boolean): P
 export const softDeleteTask = (ctx: ServiceContext, id: unknown) => setDeleted(ctx, id, true);
 export const restoreTask = (ctx: ServiceContext, id: unknown) => setDeleted(ctx, id, false);
 
-const carrySchema = z.array(idSchema).min(1, "Select at least one task").max(200);
+const carrySchema = z.array(idSchema).min(1, "Select at least one task").max(100, "Carry at most 100 tasks at once");
 
 /**
  * Carry-over (FR-PLAN-2): copies the selected unfinished tasks onto `toDate` with a link to the original and
