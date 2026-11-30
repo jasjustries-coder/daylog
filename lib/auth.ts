@@ -1,5 +1,5 @@
 /** Paths reachable without a session. Everything else requires the owner. */
-export const PUBLIC_PATHS = ["/login", "/auth/", "/api/health"] as const;
+export const PUBLIC_PATHS = ["/login", "/auth/", "/api/health", "/offline"] as const;
 
 export function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((p) => (p.endsWith("/") ? pathname.startsWith(p) : pathname === p));
