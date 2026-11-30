@@ -44,6 +44,28 @@ Foundation slice:
 - e2e runs build into `.next-e2e` with the local stack's keys and a test owner (`e2e-owner@example.test`), so the
   production `.next` build and `.env.local` are never used by tests.
 
+### Gym slice (FR-GYM-1/2/3/4/8)
+
+- Today gym card: went / skipped (reason sheet with quick reasons) / rest day, one tap each (tap again to clear);
+  "Start workout" with a type picker; today's workouts with duration and kcal labelled "estimate" or "watch".
+- `/workout/[id]`: exercise cards with set rows (reps ± 1, kg ± 2.5, optional RPE; cardio min:sec, km, avg HR);
+  the next set pre-fills from the previous set in the workout, else the last time the exercise was logged; edit
+  and delete sets (undo toast); searchable exercise picker with inline "new exercise"; finish with session RPE,
+  notes, editable start/end times and a "kcal from your watch" override; soft delete with undo.
+  `/workout/new` is the type picker used by quick add (Workout in 3 taps).
+- `lib/services/workouts.ts`, `lib/schemas/workouts.ts`, pure helpers in `lib/workouts.ts` and `lib/zoned-time.ts`.
+
+#### Assumptions
+
+- A skip needs a reason (PRD: "skipped (with reason)"). Starting a workout sets the day to "went" only when no
+  status was set.
+- Strength exercises log reps × kg; cardio, sport and mobility exercises log time, distance and heart rate.
+- Exercises picked but not logged yet live only on screen until their first set is saved.
+- The kcal estimate is recomputed whenever times change or sets change on a finished workout; weight is the latest
+  `day_metrics.weight_kg`, else `profiles.weight_kg`, else no estimate (with a link to set it in Settings).
+- Start/end times are edited as wall time in the profile time zone; the browser decides 12/24-hour display of the
+  native date-time input.
+
 ## Phase 1 — Foundation
 
 - Next.js 16 (App Router, TypeScript strict), Tailwind v4, shadcn/ui scaffold.
