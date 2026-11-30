@@ -73,3 +73,22 @@ test("PWA files load without a session", async ({ request }) => {
     expect(res.status(), path).toBe(200);
   }
 });
+
+test("settings library: add, delete with undo", async ({ page }, info) => {
+  const name = `E2E habit ${info.project.name} ${Date.now()}`;
+  await page.goto("/settings/habits");
+  await page.getByRole("button", { name: "Add habit" }).click();
+  await page.getByLabel("Name").fill(name);
+  await page.getByRole("button", { name: "Save" }).click();
+  const row = page.getByRole("listitem").filter({ hasText: name });
+  await expect(row).toBeVisible();
+
+  await row.getByRole("button", { name: "Delete habit" }).click();
+  await expect(row).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(row).toBeVisible();
+
+  // Clean up so repeated runs keep the list short.
+  await row.getByRole("button", { name: "Delete habit" }).click();
+  await expect(row).toHaveCount(0);
+});
