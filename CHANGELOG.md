@@ -1,5 +1,49 @@
 # Changelog
 
+## Phase 2 — Daily loop (in progress)
+
+Foundation slice:
+
+- FR-DAY-1/2/3: `ensure_day(date)` creates the day (plus tasks from active recurring rules, once); the local date
+  follows the profile time zone and day start hour (`lib/day.ts`); opening Today closes every earlier open day.
+- FR-ANL-1: `recompute_day_score(day_id)` in SQL, kept current by triggers on tasks, workouts, meals, meal items,
+  habit logs and `days.gym_status`; weights and the skip opt-in are edited in Settings → Profile.
+- `daily_summary` view (`security_invoker`): kcal in/burned/net, protein, task counts, minutes tracked (total and by
+  category), gym, habits, mood, energy, score.
+- FR-GYM-8 helpers: `estimateKcal`, `metForWorkout`, `calorieAdherence` (`lib/calories.ts`).
+- FR-SET-1/2: Profile and targets, Categories, Exercises, My Foods and Habits in Settings, with Zod-validated server
+  actions over `lib/services/*`, toasts and soft delete with a 5-second undo.
+- FR-MOB-1–5 groundwork: app shell with bottom tabs (< 640 px), rail (640–1023 px) and sidebar (≥ 1024 px), safe
+  areas, 44 px targets, 16 px inputs, keyboard inset for bottom sheets; running-timer bar on every screen; Today
+  sections with empty states; quick-add sheet; "Install on iPhone" help; route stubs for Plan, Reflect, History,
+  Day, Insights, Meal and Workout.
+- PWA: manifest, generated icons (192/512/maskable, apple-icon), hand-written service worker (network-first pages
+  with offline fallback, cache-first static assets, never Supabase/auth/API), registered in production.
+- Tests: SQL score and `ensure_day` cases on the local stack, RLS for the new view and functions, unit tests for day
+  rollover and calories, Playwright smoke tests on the four PRD viewports (new CI job `e2e`).
+
+### Assumptions
+
+- Day score: a component with no data that day (no tasks; no gym status; no eaten meal items or no kcal target; no
+  active habits) is left out and the remaining weights are rescaled to 100; with no data at all the score is empty.
+- Task component = done ÷ all non-deleted tasks of the day, planned and unplanned. With the opt-in, skipped tasks
+  that have a reason leave the denominator; skipped tasks without one still count.
+- Calories component: within ±10 % of the target scores full, falling linearly to zero at ±50 %. Planned meals and
+  planned workouts are not counted as eaten or burned.
+- Habits component and `habits_total` use the habits active now, so pausing a habit changes past days only when
+  they are recomputed.
+- Scores are recomputed by triggers on every relevant write. Saving the profile recomputes today only; past days
+  keep their stored score.
+- Workout kcal estimate uses the mean MET of the exercises logged in the session, else the type default (strength
+  5.0, cardio 7.0, sport 7.0, mobility 2.5). No baseline (resting) burn is added to kcal burned or net kcal.
+- `recurring_rules.days_of_week` uses 0 = Sunday … 6 = Saturday (Postgres `dow`).
+- Minutes tracked count finished time entries only; the running timer is shown separately.
+- Seed: the owner chose to start empty. Only five default categories (Work, Health, Learning, Personal, Errands)
+  are created for each new user and backfilled once for existing users without categories.
+- Types are generated from the local stack (`pnpm db:types`), not from the linked project.
+- e2e runs build into `.next-e2e` with the local stack's keys and a test owner (`e2e-owner@example.test`), so the
+  production `.next` build and `.env.local` are never used by tests.
+
 ## Phase 1 — Foundation
 
 - Next.js 16 (App Router, TypeScript strict), Tailwind v4, shadcn/ui scaffold.
