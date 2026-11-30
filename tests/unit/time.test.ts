@@ -56,12 +56,8 @@ describe("zonedTimeToInstant", () => {
   });
   it("handles a DST zone on both sides of the change", () => {
     // New York: EDT (-4) before 1 Nov 2026, EST (-5) after.
-    expect(zonedTimeToInstant("2026-10-30", 9 * 60, "America/New_York").toISOString()).toBe(
-      "2026-10-30T13:00:00.000Z",
-    );
-    expect(zonedTimeToInstant("2026-11-02", 9 * 60, "America/New_York").toISOString()).toBe(
-      "2026-11-02T14:00:00.000Z",
-    );
+    expect(zonedTimeToInstant("2026-10-30", 9 * 60, "America/New_York").toISOString()).toBe("2026-10-30T13:00:00.000Z");
+    expect(zonedTimeToInstant("2026-11-02", 9 * 60, "America/New_York").toISOString()).toBe("2026-11-02T14:00:00.000Z");
   });
 });
 

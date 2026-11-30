@@ -74,9 +74,11 @@ describe("carry-over (FR-PLAN-2)", () => {
       { carried_from_task_id: undone.id, deleted_at: "2026-11-30T10:00:00Z" },
       { carried_from_task_id: null, deleted_at: null },
     ];
-    expect(carryOverCandidates([open, doing, done, skipped, already, undone], tomorrow).map((t) => t.title)).toEqual(
-      ["open", "doing", "carried then deleted"],
-    );
+    expect(carryOverCandidates([open, doing, done, skipped, already, undone], tomorrow).map((t) => t.title)).toEqual([
+      "open",
+      "doing",
+      "carried then deleted",
+    ]);
   });
 
   it("copies the plan, links the original and bumps the carry count", () => {

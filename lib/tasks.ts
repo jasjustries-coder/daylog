@@ -61,7 +61,9 @@ export function carryOverCandidates<T extends TaskLike>(
   from: readonly T[],
   into: readonly { carried_from_task_id: string | null; deleted_at?: string | null }[],
 ): T[] {
-  const carried = new Set(into.filter((t) => !t.deleted_at && t.carried_from_task_id).map((t) => t.carried_from_task_id));
+  const carried = new Set(
+    into.filter((t) => !t.deleted_at && t.carried_from_task_id).map((t) => t.carried_from_task_id),
+  );
   return sortTasks(from.filter((t) => isUnfinished(t.status) && !carried.has(t.id)));
 }
 
