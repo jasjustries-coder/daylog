@@ -280,7 +280,11 @@ async function mealThumbs(ctx: ServiceContext, mealIds: string[]): Promise<Map<s
  * Edit mode of the Day view: mood, energy, reflection and metrics for today or a past date.
  * A past date without a day row gets one (closed, no recurring tasks), so history can be back-filled.
  */
-export async function updateDayEntry(ctx: ServiceContext, date: unknown, input: unknown): Promise<Result<{ date: string }>> {
+export async function updateDayEntry(
+  ctx: ServiceContext,
+  date: unknown,
+  input: unknown,
+): Promise<Result<{ date: string }>> {
   if (typeof date !== "string" || !isIsoDate(date)) return fail("Unknown date");
   const parsed = dayEditSchema.safeParse(input);
   if (!parsed.success) return fromZodError(parsed.error);

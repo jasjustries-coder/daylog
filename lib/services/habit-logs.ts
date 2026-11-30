@@ -31,7 +31,10 @@ export async function listHabitChecks(ctx: ServiceContext, dayId: string): Promi
 }
 
 /** Checks or unchecks a habit for a day. The score trigger on habit_logs recomputes the day score. */
-export async function setHabitDone(ctx: ServiceContext, input: unknown): Promise<Result<{ habitId: string; done: boolean }>> {
+export async function setHabitDone(
+  ctx: ServiceContext,
+  input: unknown,
+): Promise<Result<{ habitId: string; done: boolean }>> {
   const parsed = habitToggleSchema.safeParse(input);
   if (!parsed.success) return fromZodError(parsed.error);
   const { habitId, dayId, done } = parsed.data;
