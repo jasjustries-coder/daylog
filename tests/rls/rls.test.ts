@@ -1,38 +1,19 @@
-import { execSync } from "node:child_process";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { type SupabaseClient } from "@supabase/supabase-js";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fixtureSql, selectColumns } from "./fixtures";
+import { admin, anon as typedAnon, DB_URL, deleteUsers, makeUser, type TestUser } from "./local";
 
-// Runs against the local Supabase stack only (`supabase start`), never production.
-const status = JSON.parse(execSync("pnpm exec supabase status -o json", { encoding: "utf8" })) as Record<
-  string,
-  string
->;
-const API_URL = status.API_URL!;
-const DB_URL = status.DB_URL!;
-const PUBLISHABLE = status.PUBLISHABLE_KEY ?? status.ANON_KEY!;
-const SECRET = status.SECRET_KEY ?? status.SERVICE_ROLE_KEY!;
-if (!/127\.0\.0\.1|localhost/.test(API_URL)) throw new Error("RLS tests must run against the local stack");
-
-const noSession = { auth: { persistSession: false, autoRefreshToken: false } };
-const admin = createClient(API_URL, SECRET, noSession);
-const anon = createClient(API_URL, PUBLISHABLE, noSession);
 const db = new Client({ connectionString: DB_URL });
+const anon = typedAnon as unknown as SupabaseClient;
 
 let tables: string[] = [];
+// Untyped clients so the test can iterate over table names discovered at runtime.
 let owner: { id: string; client: SupabaseClient };
 let other: { id: string; client: SupabaseClient };
 
-async function makeUser(label: string) {
-  const email = `${label}-${Date.now()}@example.test`;
-  const password = "correct-horse-battery-staple";
-  const { data, error } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
-  if (error || !data.user) throw error ?? new Error("createUser failed");
-  const client = createClient(API_URL, PUBLISHABLE, noSession);
-  const signIn = await client.auth.signInWithPassword({ email, password });
-  if (signIn.error) throw signIn.error;
-  return { id: data.user.id, client };
+function untyped(user: TestUser) {
+  return { id: user.id, client: user.client as unknown as SupabaseClient };
 }
 
 function ownerColumn(table: string) {
@@ -45,14 +26,14 @@ beforeAll(async () => {
     "select tablename from pg_tables where schemaname = 'public' order by tablename",
   );
   tables = res.rows.map((r) => r.tablename);
-  owner = await makeUser("owner");
-  other = await makeUser("other");
+  owner = untyped(await makeUser("owner"));
+  other = untyped(await makeUser("other"));
   await db.query(fixtureSql(owner.id));
   await admin.storage.from("photos").upload(`${owner.id}/2026/11/x.webp`, new Blob(["x"], { type: "image/webp" }));
 });
 
 afterAll(async () => {
-  for (const u of [owner, other]) if (u) await admin.auth.admin.deleteUser(u.id);
+  await deleteUsers(owner, other);
   await db.end();
 });
 
@@ -111,6 +92,32 @@ describe("row level security", () => {
       .from("photos")
       .upload(`${owner.id}/2026/11/intrude.webp`, new Blob(["x"], { type: "image/webp" }));
     expect(error).not.toBeNull();
+  });
+
+  it("daily_summary view returns nothing to anon or another user", async () => {
+    const mine = await owner.client.from("daily_summary").select("day_id").eq("user_id", owner.id);
+    expect(mine.error).toBeNull();
+    expect(mine.data?.length).toBeGreaterThan(0);
+    const fromAnon = await anon.from("daily_summary").select("*");
+    if (fromAnon.error) expect(fromAnon.error.code).toBe("42501");
+    else expect(fromAnon.data).toEqual([]);
+    const fromOther = await other.client.from("daily_summary").select("*").eq("user_id", owner.id);
+    expect(fromOther.error).toBeNull();
+    expect(fromOther.data).toEqual([]);
+  });
+
+  it("anon cannot call ensure_day or recompute_day_score", async () => {
+    const ensure = await anon.rpc("ensure_day", { p_date: "2026-12-01" });
+    expect(ensure.error).not.toBeNull();
+    const recompute = await anon.rpc("recompute_day_score", { p_day_id: owner.id });
+    expect(recompute.error).not.toBeNull();
+  });
+
+  it("another user cannot recompute or read the owner's day", async () => {
+    const day = await db.query<{ id: string }>("select id from public.days where user_id = $1 limit 1", [owner.id]);
+    const { data, error } = await other.client.rpc("recompute_day_score", { p_day_id: day.rows[0]!.id });
+    expect(error).toBeNull();
+    expect(data).toBeNull();
   });
 
   it("anon can call health_check and nothing else of interest", async () => {
