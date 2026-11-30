@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { saveReflection } from "@/app/(app)/_actions/daily";
 import { Button } from "@/components/ui/button";
@@ -13,12 +13,20 @@ const PROMPTS = [
   { key: "reflection_change", label: "What will I change tomorrow?", placeholder: "One concrete change" },
 ] as const;
 
+const noSubscribe = () => () => {};
+
 type Values = Record<(typeof PROMPTS)[number]["key"], string>;
 
 /** The three end-of-day prompts (FR-JRNL-1). Save sticks above the keyboard (FR-MOB-5). */
 export function ReflectionForm({ dayId, initial }: { dayId: string; initial: Values }) {
   const [values, setValues] = useState<Values>(initial);
   const [pending, setPending] = useState(false);
+  // True once hydrated: typing before then would be replaced by the server value.
+  const hydrated = useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
   const dirty = PROMPTS.some((p) => values[p.key] !== initial[p.key]);
 
   async function save() {
@@ -34,6 +42,8 @@ export function ReflectionForm({ dayId, initial }: { dayId: string; initial: Val
 
   return (
     <form
+      data-hydrated={hydrated}
+      aria-label="Reflection"
       className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
