@@ -39,6 +39,8 @@ const csp = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  // e2e runs build into .next-e2e against the local stack, leaving the normal .next build alone.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
