@@ -32,7 +32,7 @@ export const QUICK_ADD_ACTIONS: readonly QuickAddAction[] = [
     label: "Metric",
     description: "Weight, sleep, steps",
     icon: Activity,
-    href: "/reflect",
-    ready: false,
+    href: "/?log=metric",
+    ready: true,
   },
 ];

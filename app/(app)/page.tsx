@@ -5,6 +5,7 @@ import { DayHeader } from "@/components/today/day-header";
 import { GymCard } from "@/components/today/gym-card";
 import { HabitsRow } from "@/components/today/habits-row";
 import { MealsStrip } from "@/components/today/meals-strip";
+import { MetricsCard } from "@/components/today/metrics-card";
 import { MoodEnergy } from "@/components/today/mood-energy";
 import { TaskList } from "@/components/today/task-list";
 import type { TodaySectionProps } from "@/components/today/types";
@@ -42,6 +43,7 @@ async function Today() {
         </div>
         <div className="flex flex-col gap-4 sm:col-span-2 lg:col-span-1">
           <HabitsRow {...props} />
+          <MetricsCard {...props} />
           <MoodEnergy {...props} />
           <CloseDay {...props} />
         </div>
