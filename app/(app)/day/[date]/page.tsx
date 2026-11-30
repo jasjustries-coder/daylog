@@ -5,7 +5,7 @@ import { CalendarClock, CalendarDays, CalendarX } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { DayEditForm } from "@/components/history/day-edit-form";
 import { BackToHistory, DayViewSections } from "@/components/history/day-view";
-import { DayHeader, formatLongDate } from "@/components/today/day-header";
+import { DayHeader, formatShortDateWithYear } from "@/components/today/day-header";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getUserContext } from "@/lib/services/context";
@@ -55,7 +55,7 @@ async function DayView({
     return (
       <>
         <BackToHistory date={detail.today} />
-        <Title eyebrow="Day view" title={formatLongDate(date)} />
+        <Title eyebrow="Day view" title={formatShortDateWithYear(date)} />
         <EmptyState
           icon={CalendarClock}
           title="This day hasn't happened yet"
@@ -71,7 +71,7 @@ async function DayView({
       return (
         <>
           <BackToHistory date={date} />
-          <Title eyebrow="Edit day" title={formatLongDate(date)} />
+          <Title eyebrow="Edit day" title={formatShortDateWithYear(date)} />
           <DayEditForm date={date} initial={blankEdit} />
         </>
       );
@@ -79,7 +79,7 @@ async function DayView({
     return (
       <>
         <BackToHistory date={date} />
-        <Title eyebrow="Day view" title={formatLongDate(date)} />
+        <Title eyebrow="Day view" title={formatShortDateWithYear(date)} />
         <EmptyState
           icon={CalendarDays}
           title="Nothing logged on this day"
@@ -100,7 +100,7 @@ async function DayView({
     return (
       <>
         <BackToHistory date={date} />
-        <Title eyebrow="Edit day" title={formatLongDate(date)} />
+        <Title eyebrow="Edit day" title={formatShortDateWithYear(date)} />
         <DayEditForm
           date={date}
           initial={{
@@ -130,6 +130,7 @@ async function DayView({
         day={detail.day}
         today={detail.today}
         date={date}
+        title={detail.isToday ? undefined : formatShortDateWithYear(date)}
         label={detail.isToday ? "Today" : "Day view"}
         actions={
           <Link href={detail.isToday ? "/" : `/day/${date}?edit=1`} className={editClass}>

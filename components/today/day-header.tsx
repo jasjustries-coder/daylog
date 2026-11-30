@@ -12,6 +12,17 @@ export function formatLongDate(date: string): string {
   );
 }
 
+/** `2020-01-13` → `Mon 13 Jan 2020` (Day view of past dates, where the year matters). */
+export function formatShortDateWithYear(date: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${date}T00:00:00Z`));
+}
+
 export function DayStatusBadge({ status }: { status: string }) {
   const key = status as keyof typeof STATUS_LABEL;
   return (
@@ -30,8 +41,14 @@ export function DayHeader({
   today,
   label = "Today",
   date,
+  title,
   actions,
-}: Pick<TodaySectionProps, "day" | "today"> & { label?: string; date?: string; actions?: ReactNode }) {
+}: Pick<TodaySectionProps, "day" | "today"> & {
+  label?: string;
+  date?: string;
+  title?: string;
+  actions?: ReactNode;
+}) {
   return (
     <header className="flex items-center justify-between gap-4">
       <div className="min-w-0">
@@ -39,7 +56,7 @@ export function DayHeader({
           {label} ·
           <DayStatusBadge status={day.status} />
         </p>
-        <h1 className="truncate text-2xl font-semibold tracking-tight">{formatLongDate(date ?? today)}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight break-words">{title ?? formatLongDate(date ?? today)}</h1>
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {actions}

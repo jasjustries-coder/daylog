@@ -46,7 +46,9 @@ export function MonthCalendar({ month, today, days }: { month: string; today: st
             {formatMonth(month)}
           </h2>
           <p className="text-xs text-muted-foreground">
-            {average === null ? "No scored days" : `Average score ${average} · ${scored.length} days`}
+            {average === null
+              ? "No scored days"
+              : `Average score ${average} · ${scored.length} ${scored.length === 1 ? "day" : "days"}`}
           </p>
         </div>
         {canGoNext ? (

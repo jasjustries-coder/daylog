@@ -4,10 +4,9 @@ import { MetricsSheet } from "./metrics-sheet";
 import { Section } from "./section";
 import type { TodaySectionProps } from "./types";
 
-function stat(value: number | null, unit: string, digits = 1) {
+function stat(value: number | null, unit: string) {
   if (value === null) return "–";
-  const n = Number(value);
-  return `${Number.isInteger(n) ? n : n.toFixed(digits)}${unit}`;
+  return `${Number(Number(value).toFixed(2))}${unit}`;
 }
 
 export function MetricsSummary({ metrics }: { metrics: DayMetrics | null }) {

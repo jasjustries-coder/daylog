@@ -44,6 +44,28 @@ Foundation slice:
 - e2e runs build into `.next-e2e` with the local stack's keys and a test owner (`e2e-owner@example.test`), so the
   production `.next` build and `.env.local` are never used by tests.
 
+### Slice D — Body metrics, habits, History and Day view
+
+- FR-HAB-1: body metrics (weight, sleep hours, sleep quality, steps) per day in `day_metrics`, edited in a bottom
+  sheet from the Today "Body" card or quick-add → Metric (`/?log=metric`).
+- FR-HAB-2: Today habits row with optimistic toggle chips (`habit_logs` upsert); empty state links to Settings.
+- FR-DAY-3 / FR-ANL-1 display: Today header shows a status badge and an accessible score ring ("—" without data).
+- FR-HIST-1: `/history` month heat-map from `daily_summary` (Monday-first, five accent steps, neutral for no
+  data), month navigation, today ringed; fits 360 px.
+- FR-HIST-2: `/day/[date]` read-only view: plan vs actual tasks (skip reasons, unplanned, carried), time worked by
+  category, workouts with sets and kcal, meals with signed photo thumbnails and totals, metrics, mood/energy,
+  habits, reflection and notes; edit mode for past dates; friendly states for invalid and future dates.
+- Services: `lib/services/{metrics,habit-logs,history}.ts`; pure helpers in `lib/history.ts` with unit tests;
+  Playwright `tests/e2e/history.spec.ts`.
+
+#### Assumptions
+
+- Day view "Edit" on today goes to Today; on a past date it edits mood, energy, the three reflection fields and
+  metrics. Editing a past date with no day row creates it as `closed` without recurring tasks.
+- Notes and reflections render as plain text with line breaks until a Markdown renderer exists.
+- History calendar never navigates past the current month; future dates are shown but not tappable.
+- Score colour steps: 0–19, 20–39, 40–59, 60–79, 80–100.
+
 ## Phase 1 — Foundation
 
 - Next.js 16 (App Router, TypeScript strict), Tailwind v4, shadcn/ui scaffold.
