@@ -3,3 +3,7 @@ lib/supabase/database.types.ts
 supabase/.temp
 docs/PRD.md
 README.md
+.next-e2e
+test-results
+playwright-report
+.claude

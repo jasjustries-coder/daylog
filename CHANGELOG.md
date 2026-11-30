@@ -1,5 +1,149 @@
 # Changelog
 
+## Phase 2 — Daily loop (in progress)
+
+Foundation slice:
+
+- FR-DAY-1/2/3: `ensure_day(date)` creates the day (plus tasks from active recurring rules, once); the local date
+  follows the profile time zone and day start hour (`lib/day.ts`); opening Today closes every earlier open day.
+- FR-ANL-1: `recompute_day_score(day_id)` in SQL, kept current by triggers on tasks, workouts, meals, meal items,
+  habit logs and `days.gym_status`; weights and the skip opt-in are edited in Settings → Profile.
+- `daily_summary` view (`security_invoker`): kcal in/burned/net, protein, task counts, minutes tracked (total and by
+  category), gym, habits, mood, energy, score.
+- FR-GYM-8 helpers: `estimateKcal`, `metForWorkout`, `calorieAdherence` (`lib/calories.ts`).
+- FR-SET-1/2: Profile and targets, Categories, Exercises, My Foods and Habits in Settings, with Zod-validated server
+  actions over `lib/services/*`, toasts and soft delete with a 5-second undo.
+- FR-MOB-1–5 groundwork: app shell with bottom tabs (< 640 px), rail (640–1023 px) and sidebar (≥ 1024 px), safe
+  areas, 44 px targets, 16 px inputs, keyboard inset for bottom sheets; running-timer bar on every screen; Today
+  sections with empty states; quick-add sheet; "Install on iPhone" help; route stubs for Plan, Reflect, History,
+  Day, Insights, Meal and Workout.
+- PWA: manifest, generated icons (192/512/maskable, apple-icon), hand-written service worker (network-first pages
+  with offline fallback, cache-first static assets, never Supabase/auth/API), registered in production.
+- Tests: SQL score and `ensure_day` cases on the local stack, RLS for the new view and functions, unit tests for day
+  rollover and calories, Playwright smoke tests on the four PRD viewports (new CI job `e2e`).
+
+### Assumptions
+
+- Day score: a component with no data that day (no tasks; no gym status; no eaten meal items or no kcal target; no
+  active habits) is left out and the remaining weights are rescaled to 100; with no data at all the score is empty.
+- Task component = done ÷ all non-deleted tasks of the day, planned and unplanned. With the opt-in, skipped tasks
+  that have a reason leave the denominator; skipped tasks without one still count.
+- Calories component: within ±10 % of the target scores full, falling linearly to zero at ±50 %. Planned meals and
+  planned workouts are not counted as eaten or burned.
+- Habits component and `habits_total` use the habits active now, so pausing a habit changes past days only when
+  they are recomputed.
+- Scores are recomputed by triggers on every relevant write. Saving the profile recomputes today only; past days
+  keep their stored score.
+- Workout kcal estimate uses the mean MET of the exercises logged in the session, else the type default (strength
+  5.0, cardio 7.0, sport 7.0, mobility 2.5). No baseline (resting) burn is added to kcal burned or net kcal.
+- `recurring_rules.days_of_week` uses 0 = Sunday … 6 = Saturday (Postgres `dow`).
+- Minutes tracked count finished time entries only; the running timer is shown separately.
+- Seed: the owner chose to start empty. Only five default categories (Work, Health, Learning, Personal, Errands)
+  are created for each new user and backfilled once for existing users without categories.
+- Types are generated from the local stack (`pnpm db:types`), not from the linked project.
+- e2e runs build into `.next-e2e` with the local stack's keys and a test owner (`e2e-owner@example.test`), so the
+  production `.next` build and `.env.local` are never used by tests.
+
+### Slice D — Body metrics, habits, History and Day view
+
+- FR-HAB-1: body metrics (weight, sleep hours, sleep quality, steps) per day in `day_metrics`, edited in a bottom
+  sheet from the Today "Body" card or quick-add → Metric (`/?log=metric`).
+- FR-HAB-2: Today habits row with optimistic toggle chips (`habit_logs` upsert); empty state links to Settings.
+- FR-DAY-3 / FR-ANL-1 display: Today header shows a status badge and an accessible score ring ("—" without data).
+- FR-HIST-1: `/history` month heat-map from `daily_summary` (Monday-first, five accent steps, neutral for no
+  data), month navigation, today ringed; fits 360 px.
+- FR-HIST-2: `/day/[date]` read-only view: plan vs actual tasks (skip reasons, unplanned, carried), time worked by
+  category, workouts with sets and kcal, meals with signed photo thumbnails and totals, metrics, mood/energy,
+  habits, reflection and notes; edit mode for past dates; friendly states for invalid and future dates.
+- Services: `lib/services/{metrics,habit-logs,history}.ts`; pure helpers in `lib/history.ts` with unit tests;
+  Playwright `tests/e2e/history.spec.ts`.
+
+#### Assumptions
+
+- Day view "Edit" on today goes to Today; on a past date it edits mood, energy, the three reflection fields and
+  metrics. Editing a past date with no day row creates it as `closed` without recurring tasks.
+- Notes and reflections render as plain text with line breaks until a Markdown renderer exists.
+- History calendar never navigates past the current month; future dates are shown but not tappable.
+- Score colour steps: 0–19, 20–39, 40–59, 60–79, 80–100.
+
+### Gym slice (FR-GYM-1/2/3/4/8)
+
+- Today gym card: went / skipped (reason sheet with quick reasons) / rest day, one tap each (tap again to clear);
+  "Start workout" with a type picker; today's workouts with duration and kcal labelled "estimate" or "watch".
+- `/workout/[id]`: exercise cards with set rows (reps ± 1, kg ± 2.5, optional RPE; cardio min:sec, km, avg HR);
+  the next set pre-fills from the previous set in the workout, else the last time the exercise was logged; edit
+  and delete sets (undo toast); searchable exercise picker with inline "new exercise"; finish with session RPE,
+  notes, editable start/end times and a "kcal from your watch" override; soft delete with undo.
+  `/workout/new` is the type picker used by quick add (Workout in 3 taps).
+- `lib/services/workouts.ts`, `lib/schemas/workouts.ts`, pure helpers in `lib/workouts.ts` and `lib/zoned-time.ts`.
+
+#### Assumptions
+
+- A skip needs a reason (PRD: "skipped (with reason)"). Starting a workout sets the day to "went" only when no
+  status was set.
+- Strength exercises log reps × kg; cardio, sport and mobility exercises log time, distance and heart rate.
+- Exercises picked but not logged yet live only on screen until their first set is saved.
+- The kcal estimate is recomputed whenever times change or sets change on a finished workout; weight is the latest
+  `day_metrics.weight_kg`, else `profiles.weight_kg`, else no estimate (with a link to set it in Settings).
+- Start/end times are edited as wall time in the profile time zone; the browser decides 12/24-hour display of the
+  native date-time input.
+
+### Food slice (FR-FOOD-1, 2, 3, 4, 7)
+
+- Quick-add "Meal" opens the rear camera directly; after the shot a meal is created (type guessed from the local
+  hour) and `/meal/[id]` opens while the photo compresses and uploads in the background. Today's Food card also
+  has "Snap meal" and "Without photo".
+- Photo pipeline (`lib/photos/`): on-device WebP (≤ 1600 px, q 0.8) plus a ≤ 320 px thumbnail with EXIF
+  orientation applied and metadata dropped; upload to `photos/{user_id}/{yyyy}/{mm}/{uuid}.webp` and
+  `{uuid}_thumb.webp`; IndexedDB retry queue (on `online`, app load and every 30 s) with an "N photos waiting"
+  badge; display through 1-hour signed URLs.
+- `/meal/[id]`: photos (add, view, delete with undo), type, 24-hour time, note, items with kcal/protein required and
+  carbs/fat optional, My Foods search (most used first) with one-tap copy, ×0.5/×1/×1.5/×2 per item, "Save to My
+  Foods" per item and "Save whole meal as combo"; meal delete with undo, then its photo files are removed by a
+  server action.
+- Today's Food card: meals with thumbnail, type, time and kcal; kcal and protein against targets, kcal burned
+  (estimate) and net kcal from `daily_summary`.
+
+#### Assumptions
+
+- Meal type from the hour: breakfast < 11, lunch < 16, snack < 19, dinner after; hours before the day start hour
+  count as a snack. The guess uses the profile time zone on the server.
+- `meal_items.kcal`/macros store the totals for the item's quantity; scale buttons set the quantity to the factor
+  and recompute from one serving (totals ÷ quantity). Saving an item to My Foods saves one serving.
+- Storage `yyyy/mm` comes from the photo's UTC capture time. Browsers that cannot encode WebP upload JPEG (`.jpg`).
+- Photo and meal files are purged by the client 6 s after a delete without Undo; if the app closes first, a
+  sweep on the next app load purges anything deleted more than 30 s earlier.
+- Signed URLs are created per render (not cached between requests).
+- The meal time field is a numeric text field ("1330" → "13:30") so it is always 24-hour.
+
+### Slice A — Tasks, timer, Plan tomorrow, Reflect, Close day (FR-DAY-3, FR-PLAN-1/2, FR-TASK-1–4, FR-JRNL-1–3, FR-MOB-4)
+
+- Today task list: timed tasks in start order, then untimed by priority; category dot, P1–P3, carry count,
+  unplanned flag and tracked time. Tap the circle to toggle done (optimistic); swipe right = done, left = skip
+  (pointer events), with visible buttons as fallback; skip asks for an optional one-line reason.
+- Task detail sheet: done/skip/timer, manual time entries (add, edit, delete with undo, 24-hour input that also
+  accepts `1400`), Markdown notes on the task, edit and delete with undo. "Log time" covers entries with no task.
+- Timer: one running per user (stop-then-insert, retry once on the partial unique index); starting sets the task
+  to `doing`; finishing or skipping a task stops its timer. The running timer bar has a stop button.
+- Plan tomorrow: carry-over list of today's unfinished tasks (all selected, one tap to carry; copies link
+  `carried_from_task_id` and carry count + 1, never twice into the same day); tomorrow's list with add, edit and
+  delete with undo; estimated total.
+- Reflect: three prompts, mood and energy (also on Today), day notes in Markdown (safe renderer in
+  `lib/markdown.ts`: everything escaped, links http/https/mailto only with rel=noopener). Quick add Task → Today's
+  add sheet, Note → Reflect with the composer focused.
+- Close day: full button from 18:00 local, otherwise under "Day options"; an empty reflection redirects to
+  /reflect; a closed day can be reopened.
+- Today, Plan and Reflect grids use `grid-cols-1` on phones so long titles truncate instead of widening the page.
+
+#### Assumptions
+
+- Tasks added on Today default to unplanned (a switch turns it off); tasks added on Plan tomorrow are planned.
+- Carried-over originals stay on today as unfinished; only the copy moves to tomorrow.
+- Manual time entries: times before the day start hour belong to the next calendar date; end must be after start
+  and the start may not be in the future. Deleting a running entry also ends it.
+- Reopening a closed day sets it to `in_progress`.
+- Tapping a mood or energy value sets it; values are not cleared from the picker.
+
 ## Phase 1 — Foundation
 
 - Next.js 16 (App Router, TypeScript strict), Tailwind v4, shadcn/ui scaffold.

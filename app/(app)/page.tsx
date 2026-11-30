@@ -1,32 +1,72 @@
 import { Suspense } from "react";
-import { redirect } from "next/navigation";
-import { Button } from "@/components/ui/button";
-import { createClient } from "@/lib/supabase/server";
-import { signOut } from "./actions";
-
-async function SignedInAs() {
-  const supabase = await createClient();
-  const { data } = await supabase.auth.getClaims();
-  const email = data?.claims?.email;
-  if (!email) redirect("/login");
-  return <p className="text-sm text-muted-foreground">Signed in as {String(email)}</p>;
-}
+import { QuickAddSheet } from "@/components/quick-add/quick-add-sheet";
+import { CloseDay } from "@/components/today/close-day";
+import { DayHeader } from "@/components/today/day-header";
+import { GymCard } from "@/components/today/gym-card";
+import { HabitsRow } from "@/components/today/habits-row";
+import { MealsStrip } from "@/components/today/meals-strip";
+import { MetricsCard } from "@/components/today/metrics-card";
+import { MoodEnergy } from "@/components/today/mood-energy";
+import { TaskList } from "@/components/today/task-list";
+import type { TodaySectionProps } from "@/components/today/types";
+import { Skeleton } from "@/components/ui/skeleton";
+import { getUserContext } from "@/lib/services/context";
+import { getDailySummary, getOrCreateToday } from "@/lib/services/days";
 
 export default function TodayPage() {
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-6 px-4 py-8">
-      <header className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold">Today</h1>
-        <form action={signOut}>
-          <Button type="submit" variant="outline" className="h-11">
-            Sign out
-          </Button>
-        </form>
-      </header>
-      <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
-        <SignedInAs />
+    <>
+      <Suspense fallback={<TodaySkeleton />}>
+        <Today />
       </Suspense>
-      <p className="text-muted-foreground">No plan for today yet — planning arrives in the next release.</p>
-    </main>
+      <QuickAddSheet />
+    </>
+  );
+}
+
+async function Today() {
+  const ctx = await getUserContext();
+  const { day, today, profile } = await getOrCreateToday(ctx);
+  const summary = await getDailySummary(ctx, day.id);
+  const props: TodaySectionProps = { day, today, summary, profile };
+  return (
+    <>
+      <DayHeader day={day} today={today} />
+      {/* Phone: one column. Tablet: tasks beside gym + food. Desktop: three columns. */}
+      <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="flex flex-col gap-4">
+          <TaskList {...props} />
+        </div>
+        <div className="flex flex-col gap-4">
+          <GymCard {...props} />
+          <MealsStrip {...props} />
+        </div>
+        <div className="flex flex-col gap-4 sm:col-span-2 lg:col-span-1">
+          <HabitsRow {...props} />
+          <MetricsCard {...props} />
+          <MoodEnergy {...props} />
+          <CloseDay {...props} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+function TodaySkeleton() {
+  return (
+    <div className="flex flex-col gap-6" aria-busy="true" aria-label="Loading today">
+      <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-2">
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-7 w-56" />
+        </div>
+        <Skeleton className="size-14 rounded-full" />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Skeleton className="h-48 rounded-xl" />
+        <Skeleton className="h-48 rounded-xl" />
+        <Skeleton className="h-48 rounded-xl" />
+      </div>
+    </div>
   );
 }

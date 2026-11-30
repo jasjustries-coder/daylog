@@ -18,6 +18,7 @@ describe("isPublicPath", () => {
     expect(isPublicPath("/login")).toBe(true);
     expect(isPublicPath("/auth/confirm")).toBe(true);
     expect(isPublicPath("/api/health")).toBe(true);
+    expect(isPublicPath("/offline")).toBe(true);
   });
   it("protects everything else", () => {
     expect(isPublicPath("/")).toBe(false);

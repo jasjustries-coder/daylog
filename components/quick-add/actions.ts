@@ -1,0 +1,45 @@
+import { Activity, Camera, Dumbbell, ListTodo, NotebookPen, type LucideIcon } from "lucide-react";
+
+export type QuickAddId = "task" | "meal" | "workout" | "note" | "metric";
+
+/**
+ * Entries of the Today quick-add sheet (PRD §6). Feature slices plug in by pointing `href` at their
+ * route or sheet and flipping `ready` to true; the sheet renders "Soon" for entries not ready yet.
+ */
+export type QuickAddAction = {
+  id: QuickAddId;
+  label: string;
+  description: string;
+  icon: LucideIcon;
+  href: string;
+  ready: boolean;
+};
+
+export const QUICK_ADD_ACTIONS: readonly QuickAddAction[] = [
+  { id: "task", label: "Task", description: "Add an unplanned task", icon: ListTodo, href: "/?add=task", ready: true },
+  { id: "meal", label: "Meal", description: "Camera first, then items", icon: Camera, href: "/#food", ready: true },
+  {
+    id: "workout",
+    label: "Workout",
+    description: "Start a session",
+    icon: Dumbbell,
+    href: "/workout/new",
+    ready: true,
+  },
+  {
+    id: "note",
+    label: "Note",
+    description: "Jot something down",
+    icon: NotebookPen,
+    href: "/reflect?add=note",
+    ready: true,
+  },
+  {
+    id: "metric",
+    label: "Metric",
+    description: "Weight, sleep, steps",
+    icon: Activity,
+    href: "/?log=metric",
+    ready: true,
+  },
+];
