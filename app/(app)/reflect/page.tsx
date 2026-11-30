@@ -32,7 +32,7 @@ async function Reflect() {
   const { day, today } = await getOrCreateToday(ctx);
   const notes = await listNotes(ctx, "day", [day.id]);
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
       <Section title={`Reflection · ${formatLongDate(today)}`} id="reflection">
         <ReflectionForm
           dayId={day.id}

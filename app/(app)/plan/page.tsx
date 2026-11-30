@@ -46,7 +46,7 @@ async function Plan() {
   const categoryOptions = cats.map((c) => ({ id: c.id, name: c.name, color: c.color }));
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
       <Section title="Carry over from today" id="carry-over">
         <CarryOver
           candidates={candidates.map((t) => ({

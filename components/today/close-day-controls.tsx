@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ChevronDown, Moon, NotebookPen } from "lucide-react";
 import { toast } from "sonner";
 import { closeDay, reopenDay } from "@/app/(app)/_actions/daily";
@@ -23,7 +22,6 @@ export function CloseDayControls({
   reflectionEmpty: boolean;
   showReflectLink?: boolean;
 }) {
-  const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -37,20 +35,16 @@ export function CloseDayControls({
 
   function close() {
     startTransition(async () => {
+      // With an empty reflection the action redirects to /reflect, so announce first.
+      if (reflectionEmpty) toast("Day closed. Take a minute to reflect.");
       const result = await closeDay(dayId);
       if (!result.ok) {
         toast.error(result.error);
         return;
       }
-      toast(result.data.reflectionEmpty ? "Day closed. Take a minute to reflect." : "Day closed", {
-        duration: 5000,
-        // Plain call: this component may have unmounted after routing to /reflect.
-        action: {
-          label: "Undo",
-          onClick: () => void reopenDay(dayId).then((r) => (r.ok ? toast("Day reopened") : toast.error(r.error))),
-        },
-      });
-      if (result.data.reflectionEmpty) router.push("/reflect");
+      if (!reflectionEmpty) {
+        toast("Day closed", { duration: 5000, action: { label: "Undo", onClick: reopen } });
+      }
     });
   }
 

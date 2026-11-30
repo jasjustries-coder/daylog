@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/utils";
 
-/** 1–5 picker as a radio group of 44px buttons (FR-JRNL-2). Tapping the current value clears it. */
+/** 1–5 picker as a radio group of 44px buttons (FR-JRNL-2). */
 export function RatingPicker({
   label,
   value,
@@ -12,7 +12,7 @@ export function RatingPicker({
 }: {
   label: string;
   value: number | null;
-  onChange: (value: number | null) => void;
+  onChange: (value: number) => void;
   low: string;
   high: string;
 }) {
@@ -30,7 +30,7 @@ export function RatingPicker({
             role="radio"
             aria-checked={value === n}
             aria-label={`${label} ${n} of 5`}
-            onClick={() => onChange(value === n ? null : n)}
+            onClick={() => onChange(n)}
             className={cn(
               "h-11 rounded-lg border text-base font-medium tabular-nums outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
               value === n ? "border-primary bg-primary text-primary-foreground" : "border-input hover:bg-muted",

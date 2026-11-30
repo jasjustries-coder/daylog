@@ -182,6 +182,8 @@ export function TaskBoard({
             <button
               type="button"
               onClick={() => setDetailId(t.id)}
+              aria-label={`Open ${t.title}`}
+              aria-describedby={`task-meta-${t.id}`}
               className="flex min-w-0 flex-1 flex-col items-start gap-0.5 py-2 text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
             >
               <span
@@ -193,7 +195,10 @@ export function TaskBoard({
               >
                 {t.title}
               </span>
-              <span className="flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+              <span
+                id={`task-meta-${t.id}`}
+                className="flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground"
+              >
                 {start && (
                   <span className="tabular-nums">
                     {start}
