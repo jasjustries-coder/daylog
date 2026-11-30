@@ -51,3 +51,6 @@ supabase/.branches
 /blob-report
 /tests/e2e/.auth
 /.next-e2e/
+
+# agent worktrees
+.claude/worktrees/

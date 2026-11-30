@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 async function expectNoHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -85,18 +85,24 @@ test("settings library: add, delete with undo", async ({ page }, info) => {
 
   await row.getByRole("button", { name: "Delete habit" }).click();
   await expect(row).toHaveCount(0);
-  await page.getByRole("button", { name: "Undo" }).click();
+  await clickAndSettle(page, page.getByRole("button", { name: "Undo" }));
   await expect(row).toBeVisible();
 
   // Undo persisted: the habit is still there after a reload.
-  await page.waitForLoadState("networkidle");
   await page.reload();
   await expect(row).toBeVisible();
 
   // Clean up and prove the soft delete persisted too.
-  await row.getByRole("button", { name: "Delete habit" }).click();
+  await clickAndSettle(page, row.getByRole("button", { name: "Delete habit" }));
   await expect(page.getByText("Habit deleted")).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: "Habits" })).toBeVisible();
   await expect(row).toHaveCount(0);
 });
+
+/** Clicks something that runs a server action and waits until the action's response has fully arrived. */
+async function clickAndSettle(page: Page, target: Locator) {
+  const response = page.waitForResponse((r) => r.request().method() === "POST");
+  await target.click();
+  await (await response).finished();
+}
