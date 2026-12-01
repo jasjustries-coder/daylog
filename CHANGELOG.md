@@ -1,5 +1,41 @@
 # Changelog
 
+## Phase 3 — Full v1 (in progress)
+
+### Slice D — Insights (FR-ANL-2, FR-ANL-3, FR-ANL-4, FR-ANL-5)
+
+- FR-ANL-2: `/insights` range picker (7 days, 30 days, 90 days, 1 year, custom) kept in the URL
+  (`?range=7d|30d|90d|1y` or `?range=custom&from=&to=`); custom ranges are clamped to today and at most 731 days.
+- FR-ANL-3: charts for day score, task completion, hours by category, gym days per week with streaks, weekly
+  volume per muscle group (sets × reps × kg), calories in vs out with target line, protein vs target, weight with
+  a 7-day moving average, sleep vs mood; plus a PR timeline (heaviest weight and Epley 1RM = kg × (1 + reps/30)).
+- FR-ANL-4: "What works" panel comparing average day score and mood on days with vs without each factor (gym
+  day, slept ≥ 7 h, planned the night before, protein target hit, each day tag, each yes/no tracker), with sample
+  sizes, only factors with ≥ 5 days on each side, labelled "Correlation, not cause."
+- FR-ANL-5: most-skipped tasks (by title, case-insensitive) and most common skip reasons.
+- Migration `20261202000004_insights.sql`: `get_insights(p_user_id, p_from, p_to)` security-invoker SQL function
+  returning every aggregate as JSON (one round trip; the screen uses two with the profile read).
+- Service `getInsights(ctx, { from, to })` in `lib/services/insights.ts` returns numbers only (for the MCP
+  `get_insights` tool). Pure helpers in `lib/insights.ts` with unit tests; DB tests in `tests/rls/insights.test.ts`;
+  Playwright `tests/e2e/insights.spec.ts`.
+- Charts use shadcn's chart component (Recharts), loaded through `next/dynamic` only on Insights; tap tooltips on
+  touch screens, fewer axis labels on phones, two-column grid from 1024 px, empty states per chart and for ranges
+  with fewer than three logged days.
+
+#### Assumptions
+
+- Sleep logged on a day is the night before it, so "sleep vs next-day mood" and "slept ≥ 7 h" pair a day's sleep
+  with that same day's mood and score.
+- Gym day = `gym_status = 'went'` or a logged (not planned) workout. Streak counts consecutive gym days; planned
+  rest days keep a streak without adding to it; skipped or unlogged days break it, except the last day of the
+  range while it is still unlogged. Streaks are computed within the selected range.
+- "Planned the night before" = at least one task on the day created before the day started (day start hour in the
+  profile timezone). "Protein target hit" only counts days with food logged and a protein target set.
+- Factor universe: days with a score or a mood. Tags compare tagged days with all other days; yes/no trackers
+  compare explicit yes with explicit no (unlogged days are left out).
+- A PR is a day whose best weight or best Epley 1RM for an exercise beats every earlier day; the first session of
+  an exercise is a baseline, not a record. "Calories out" is kcal burned in logged workouts (no BMR).
+
 ## Phase 2 — Daily loop (in progress)
 
 Foundation slice:
