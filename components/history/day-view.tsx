@@ -12,10 +12,14 @@ import {
 } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { PlanVsActualSummary } from "@/components/plan/plan-vs-actual";
+import { Markdown } from "@/components/markdown";
+import { TagList } from "@/components/tags/tag-input";
 import { MetricsSummary } from "@/components/today/metrics-card";
 import { Section } from "@/components/today/section";
 import { Badge } from "@/components/ui/badge";
+import { formatHabitProgress } from "@/lib/habits";
 import { formatDuration, formatMinutes } from "@/lib/history";
+import { formatTrackerValue } from "@/lib/trackers";
 import type { DayDetail, DayMeal, DayTask, DayWorkout } from "@/lib/services/history";
 import { cn } from "@/lib/utils";
 
@@ -41,6 +45,7 @@ export function DayViewSections({ detail }: { detail: DayDetail }) {
           <MetricsSummary metrics={detail.metrics} />
         </Section>
         <MoodHabitsSection detail={detail} />
+        <TrackersSection detail={detail} />
         <ReflectionSection detail={detail} />
       </div>
     </div>
@@ -81,6 +86,7 @@ function TaskRow({ task }: { task: DayTask }) {
             </Badge>
           )}
         </span>
+        <TagList tags={task.tags} />
         {task.status === "skipped" && (
           <span className="text-sm text-muted-foreground">
             {task.skipReason ? `Reason: ${task.skipReason}` : "No reason given"}
@@ -223,7 +229,7 @@ function WorkoutCard({ workout, timezone }: { workout: DayWorkout; timezone: str
           ))}
         </ul>
       )}
-      {workout.notes && <p className="text-sm whitespace-pre-wrap">{workout.notes}</p>}
+      {workout.notes && <Markdown text={workout.notes} />}
     </article>
   );
 }
@@ -335,7 +341,7 @@ function MealCard({ meal }: { meal: DayMeal }) {
           ))}
         </ul>
       )}
-      {meal.note && <p className="text-sm whitespace-pre-wrap text-muted-foreground">{meal.note}</p>}
+      {meal.note && <Markdown text={meal.note} className="text-muted-foreground" />}
     </article>
   );
 }
@@ -391,6 +397,9 @@ function MoodHabitsSection({ detail }: { detail: DayDetail }) {
                 <Badge variant={h.done ? "default" : "outline"} className="max-w-full">
                   {h.done ? <Check aria-hidden /> : null}
                   <span className="truncate">{h.name}</span>
+                  {h.numeric && h.value !== null && (
+                    <span className="tabular-nums opacity-80">{formatHabitProgress(h.numeric, h.value)}</span>
+                  )}
                   <span className="sr-only">{h.done ? " (done)" : " (not done)"}</span>
                 </Badge>
               </li>
@@ -402,9 +411,22 @@ function MoodHabitsSection({ detail }: { detail: DayDetail }) {
   );
 }
 
-/** Plain text with line breaks until a Markdown renderer exists. */
-function Prose({ text }: { text: string }) {
-  return <p className="text-sm break-words whitespace-pre-wrap">{text}</p>;
+/** Custom tracker values for the day (FR-HAB-3); hidden when nothing was logged. */
+function TrackersSection({ detail }: { detail: DayDetail }) {
+  const logged = detail.trackers.filter((t) => t.value !== null);
+  if (logged.length === 0) return null;
+  return (
+    <Section title="Trackers" id="day-trackers">
+      <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
+        {logged.map((t) => (
+          <div key={t.id} className="min-w-0" data-tracker={t.name}>
+            <dt className="truncate text-sm text-muted-foreground">{t.name}</dt>
+            <dd className="font-medium break-words tabular-nums">{formatTrackerValue(t.type, t.value, t.unit)}</dd>
+          </div>
+        ))}
+      </dl>
+    </Section>
+  );
 }
 
 function ReflectionSection({ detail }: { detail: DayDetail }) {
@@ -416,7 +438,7 @@ function ReflectionSection({ detail }: { detail: DayDetail }) {
     { label: "What worked", text: day.verdict_worked },
     { label: "What didn't work", text: day.verdict_didnt },
   ].filter((b): b is { label: string; text: string } => !!b.text?.trim());
-  const empty = blocks.length === 0 && notes.length === 0;
+  const empty = blocks.length === 0 && notes.length === 0 && detail.tags.length === 0;
   return (
     <Section title="Reflection & notes" id="day-reflection">
       {empty ? (
@@ -428,10 +450,11 @@ function ReflectionSection({ detail }: { detail: DayDetail }) {
         />
       ) : (
         <div className="flex flex-col gap-3">
+          {detail.tags.length > 0 && <TagList tags={detail.tags} />}
           {blocks.map((b) => (
             <div key={b.label}>
               <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{b.label}</h3>
-              <Prose text={b.text} />
+              <Markdown text={b.text} />
             </div>
           ))}
           {notes.length > 0 && (
@@ -440,7 +463,7 @@ function ReflectionSection({ detail }: { detail: DayDetail }) {
               <ul className="flex flex-col gap-2">
                 {notes.map((n) => (
                   <li key={n.id}>
-                    <Prose text={n.body} />
+                    <Markdown text={n.body} />
                   </li>
                 ))}
               </ul>

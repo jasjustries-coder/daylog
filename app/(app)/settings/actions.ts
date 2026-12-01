@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { getUserContext } from "@/lib/services/context";
-import { categories, exercises, foods, habits } from "@/lib/services/libraries";
+import { categories, exercises, foods, habits, trackers } from "@/lib/services/libraries";
 import { updateProfile } from "@/lib/services/profile";
 import type { Result } from "@/lib/services/result";
 
@@ -68,4 +68,17 @@ export async function deleteHabit(id: string) {
 }
 export async function restoreHabit(id: string) {
   return run((ctx) => habits.restore(ctx, id));
+}
+
+export async function createTracker(input: unknown) {
+  return run((ctx) => trackers.create(ctx, input));
+}
+export async function updateTracker(id: string, input: unknown) {
+  return run((ctx) => trackers.update(ctx, id, input));
+}
+export async function deleteTracker(id: string) {
+  return run((ctx) => trackers.softDelete(ctx, id));
+}
+export async function restoreTracker(id: string) {
+  return run((ctx) => trackers.restore(ctx, id));
 }

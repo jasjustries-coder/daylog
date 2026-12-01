@@ -50,10 +50,13 @@ export const timeEntrySchema = z.object({
 });
 export type TimeEntryInput = z.input<typeof timeEntrySchema>;
 
+/** The three prompts plus the optional "What worked" / "What didn't" verdicts (FR-JRNL-1/5). Omitted verdicts stay as they are. */
 export const reflectionSchema = z.object({
   reflection_well: optionalText(4000),
   reflection_bad: optionalText(4000),
   reflection_change: optionalText(4000),
+  verdict_worked: optionalText(4000).optional(),
+  verdict_didnt: optionalText(4000).optional(),
 });
 export type ReflectionInput = z.input<typeof reflectionSchema>;
 

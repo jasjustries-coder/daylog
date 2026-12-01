@@ -120,6 +120,25 @@ describe("row level security", () => {
     expect(data).toBeNull();
   });
 
+  it("History search and filters only return the caller's own rows", async () => {
+    const mine = await owner.client.rpc("search_history", { p_user_id: owner.id, p_query: "PRD" });
+    expect(mine.error).toBeNull();
+    expect(mine.data?.length).toBeGreaterThan(0);
+
+    // Another user passing the owner's id gets nothing: RLS still applies inside the functions.
+    const search = await other.client.rpc("search_history", { p_user_id: owner.id, p_query: "PRD" });
+    expect(search.error).toBeNull();
+    expect(search.data).toEqual([]);
+    const days = await other.client.rpc("history_filter_days", { p_user_id: owner.id });
+    expect(days.error).toBeNull();
+    expect(days.data).toEqual([]);
+
+    const anonSearch = await anon.rpc("search_history", { p_user_id: owner.id, p_query: "PRD" });
+    expect(anonSearch.error?.code).toBe("42501");
+    const anonDays = await anon.rpc("history_filter_days", { p_user_id: owner.id });
+    expect(anonDays.error?.code).toBe("42501");
+  });
+
   it("anon can call health_check and nothing else of interest", async () => {
     const { data, error } = await anon.rpc("health_check");
     expect(error).toBeNull();

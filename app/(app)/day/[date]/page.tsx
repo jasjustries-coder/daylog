@@ -5,11 +5,13 @@ import { CalendarClock, CalendarDays, CalendarX } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { DayEditForm } from "@/components/history/day-edit-form";
 import { BackToHistory, DayViewSections } from "@/components/history/day-view";
+import { TagInput } from "@/components/tags/tag-input";
 import { DayHeader, formatShortDateWithYear } from "@/components/today/day-header";
 import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getUserContext } from "@/lib/services/context";
 import { getDayDetail } from "@/lib/services/history";
+import { listTags } from "@/lib/services/tags";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Day" };
@@ -109,6 +111,8 @@ async function DayView({
             reflection_well: detail.day.reflection_well,
             reflection_bad: detail.day.reflection_bad,
             reflection_change: detail.day.reflection_change,
+            verdict_worked: detail.day.verdict_worked,
+            verdict_didnt: detail.day.verdict_didnt,
             metrics: detail.metrics
               ? {
                   weight_kg: detail.metrics.weight_kg === null ? null : Number(detail.metrics.weight_kg),
@@ -119,6 +123,9 @@ async function DayView({
               : null,
           }}
         />
+        <section aria-label="Day tags" className="max-w-2xl">
+          <TagInput entityType="day" entityId={detail.day.id} tags={detail.tags} allTags={await listTags(ctx)} />
+        </section>
       </>
     );
   }

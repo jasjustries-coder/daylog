@@ -5,6 +5,8 @@ import {
   ChevronRight,
   CircleCheck,
   Dumbbell,
+  Gauge,
+  Hash,
   LogOut,
   Repeat,
   Smartphone,
@@ -40,6 +42,13 @@ const LINKS: { href: string; label: string; description: string; icon: LucideIco
     description: "Daily, weekday or weekly tasks added to your plan",
     icon: Repeat,
   },
+  {
+    href: "/settings/trackers",
+    label: "Trackers",
+    description: "Anything else to log per day: numbers, yes/no, 1–5",
+    icon: Gauge,
+  },
+  { href: "/settings/tags", label: "Tags", description: "Rename or delete tags", icon: Hash },
   {
     href: "/settings/install",
     label: "Install on iPhone",

@@ -16,10 +16,12 @@ import {
 } from "@/app/(app)/_actions/daily";
 import { EmptyState } from "@/components/empty-state";
 import { PlanVsActualSummary } from "@/components/plan/plan-vs-actual";
+import { TagInput } from "@/components/tags/tag-input";
 import { Field, TextInput } from "@/components/settings/field";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { planVsActual } from "@/lib/plan-actual";
 import type { Note } from "@/lib/services/journal";
+import type { Tag } from "@/lib/services/tags";
 import type { Task } from "@/lib/services/tasks";
 import type { TimeEntry } from "@/lib/services/time-entries";
 import { groupTasks, PRIORITY_LABEL, toggledStatus, type TaskStatus } from "@/lib/tasks";
@@ -49,6 +51,8 @@ export function TaskBoard({
   runningTaskId,
   entries,
   notes,
+  allTags = [],
+  taskTags = {},
   timeZone,
 }: {
   dayId: string;
@@ -57,6 +61,8 @@ export function TaskBoard({
   runningTaskId: string | null;
   entries: TimeEntry[];
   notes: Note[];
+  allTags?: Tag[];
+  taskTags?: Record<string, Tag[]>;
   timeZone: string;
 }) {
   const router = useRouter();
@@ -225,6 +231,11 @@ export function TaskBoard({
                 {t.carry_count > 0 && <span>Carried ×{t.carry_count}</span>}
                 {t.is_unplanned && <span>Unplanned</span>}
                 {minutes > 0 && <span className="tabular-nums">{formatDuration(minutes)}</span>}
+                {(taskTags[t.id] ?? []).map((tag) => (
+                  <span key={tag.id} className="max-w-24 truncate">
+                    #{tag.name}
+                  </span>
+                ))}
               </span>
             </button>
             {!finished && (
@@ -378,6 +389,13 @@ export function TaskBoard({
               taskId={detail.id}
               timeZone={timeZone}
               idPrefix="task-detail"
+            />
+            <TagInput
+              key={`tags-${detail.id}`}
+              entityType="task"
+              entityId={detail.id}
+              tags={taskTags[detail.id] ?? []}
+              allTags={allTags}
             />
             <NotesPanel entityType="task" entityId={detail.id} notes={notes} idPrefix="task-detail" />
             <details className="group rounded-xl border p-3">
