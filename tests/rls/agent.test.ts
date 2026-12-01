@@ -370,3 +370,168 @@ describe("agent context through the shared services", () => {
     }
   });
 });
+
+describe("p_user_id SQL functions (search_history, history_filter_days, get_insights)", () => {
+  it("give a browser session nothing for another user's id, and scope a service-role caller to the id", async () => {
+    const day = await db.query<{ id: string }>(
+      "insert into public.days (user_id, date, mood) values ($1, '2026-11-18', 4) returning id",
+      [owner.id],
+    );
+    await db.query("insert into public.tasks (user_id, day_id, title) values ($1, $2, 'Quokka planning')", [
+      owner.id,
+      day.rows[0]!.id,
+    ]);
+    const args = { p_user_id: owner.id, p_query: "quokka" };
+    const range = { p_user_id: owner.id, p_from: "2026-11-01", p_to: "2026-11-30" };
+
+    const own = await owner.client.rpc("search_history", args);
+    expect(own.data?.length).toBeGreaterThan(0);
+    const foreignSearch = await other.client.rpc("search_history", args);
+    expect(foreignSearch.error).toBeNull();
+    expect(foreignSearch.data).toEqual([]);
+    const foreignDays = await other.client.rpc("history_filter_days", { p_user_id: owner.id, p_mood_min: 1 });
+    expect(foreignDays.error).toBeNull();
+    expect(foreignDays.data).toEqual([]);
+    const foreignInsights = await other.client.rpc("get_insights", range);
+    expect(foreignInsights.error).toBeNull();
+    const days = (foreignInsights.data as { days: { logged: boolean; mood: number | null }[] }).days;
+    expect(days.every((d) => !d.logged && d.mood === null)).toBe(true);
+
+    // The service role bypasses RLS, so the explicit p_user_id is the only scope: another id sees none of the owner's.
+    const asService = await admin.rpc("search_history", { ...args, p_user_id: other.id });
+    expect(asService.data).toEqual([]);
+    const serviceDays = await admin.rpc("history_filter_days", { p_user_id: other.id, p_mood_min: 4 });
+    expect(serviceDays.data).toEqual([]);
+    const serviceInsights = await admin.rpc("get_insights", { ...range, p_user_id: other.id });
+    const sDays = (serviceInsights.data as { days: { date: string; mood: number | null }[] }).days;
+    expect(sDays.find((d) => d.date === "2026-11-18")?.mood ?? null).toBeNull();
+  });
+});
+
+describe("Phase 3 agent tools", () => {
+  it("search and get_insights read only the owner's rows", async () => {
+    const ctx = agentCtx(owner, readTokenId, "read");
+    await db.query("insert into public.tasks (user_id, day_id, title) values ($1, $2, 'Narwhal sketch')", [
+      other.id,
+      otherDayId,
+    ]);
+    const day = await days.ensureDay(ctx, "2026-11-19");
+    await db.query("insert into public.tasks (user_id, day_id, title) values ($1, $2, 'Narwhal notes')", [
+      owner.id,
+      day.id,
+    ]);
+    const found = await callTool(ctx, findTool("search")!, { query: "narwhal", from: "2026-11-01" });
+    expect(found.status).toBe(200);
+    const hits = (found.body as { data: { hits: { date: string; kind: string; snippet: string }[] } }).data.hits;
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toMatchObject({ date: "2026-11-19", kind: "task" });
+    expect(hits[0]!.snippet).toContain("**Narwhal**");
+
+    const insights = await callTool(ctx, findTool("get_insights")!, { from: "2026-11-01", to: "2026-11-30" });
+    expect(insights.status).toBe(200);
+    const data = (insights.body as { data: { insights: { days: { date: string }[] } } }).data.insights;
+    expect(data.days).toHaveLength(30);
+    const tooLong = await callTool(ctx, findTool("get_insights")!, { from: "2020-01-01", to: "2026-11-30" });
+    expect(tooLong.status).toBe(400);
+  });
+
+  it("set_tracker_value writes, audits and undoes a new value and a changed one", async () => {
+    const ctx = agentCtx(owner, writeTokenId, "read_write");
+    const tracker = await db.query<{ id: string }>(
+      "insert into public.trackers (user_id, name, type, unit) values ($1, 'Water', 'number', 'L') returning id",
+      [owner.id],
+    );
+    await db.query("insert into public.trackers (user_id, name, type) values ($1, 'Water', 'yes_no')", [other.id]);
+    const trackerId = tracker.rows[0]!.id;
+
+    const first = await callTool(ctx, findTool("set_tracker_value")!, { tracker: "water", value: 2 });
+    expect(first.status).toBe(200);
+    const listed = await callTool(agentCtx(owner, readTokenId, "read"), findTool("list_trackers")!, {});
+    expect((listed.body as { data: { trackers: unknown[] } }).data.trackers).toEqual([
+      expect.objectContaining({ id: trackerId, name: "Water", type: "number", unit: "L", value: 2 }),
+    ]);
+
+    const second = await callTool(ctx, findTool("set_tracker_value")!, { tracker_id: trackerId, value: 3.5 });
+    expect(second.status).toBe(200);
+    const bad = await callTool(ctx, findTool("set_tracker_value")!, { tracker: "Water", value: "lots" });
+    expect(bad.status).toBe(400);
+    expect(bad.body).toMatchObject({ error: expect.stringContaining("number") });
+    const unknown = await callTool(ctx, findTool("set_tracker_value")!, { tracker: "Steps", value: 1 });
+    expect(unknown.body).toMatchObject({ error: expect.stringContaining("Use one of: Water") });
+
+    const value = () =>
+      db.query<{ value_num: string | null; deleted_at: string | null }>(
+        "select value_num, deleted_at from public.tracker_values where tracker_id = $1",
+        [trackerId],
+      );
+    expect(Number((await value()).rows[0]!.value_num)).toBe(3.5);
+    const session = { db: owner.client, userId: owner.id };
+    expect(await undoAgentAction(session, (second.body as { audit_id: string }).audit_id)).toMatchObject({ ok: true });
+    expect(Number((await value()).rows[0]!.value_num)).toBe(2);
+    expect(await undoAgentAction(session, (first.body as { audit_id: string }).audit_id)).toMatchObject({ ok: true });
+    expect((await value()).rows[0]!.deleted_at).not.toBeNull();
+    const audit = await db.query<{ affected: unknown }>("select affected from public.agent_audit_log where id = $1", [
+      (first.body as { audit_id: string }).audit_id,
+    ]);
+    expect(audit.rows[0]!.affected).toEqual({
+      rows: [{ table: "tracker_values", id: expect.any(String), op: "create" }],
+    });
+  });
+
+  it("plan_day plans a workout template, a rest day and My Foods meals, and undoes them", async () => {
+    const ctx = agentCtx(owner, writeTokenId, "read_write");
+    await db.query("insert into public.workout_templates (user_id, name) values ($1, 'Push day')", [owner.id]);
+    await db.query("insert into public.foods (user_id, name, kcal, protein_g) values ($1, 'Oats with milk', 350, 14)", [
+      owner.id,
+    ]);
+    await db.query("insert into public.foods (user_id, name, kcal, protein_g) values ($1, 'Their food', 1, 1)", [
+      other.id,
+    ]);
+
+    const planned = await callTool(ctx, findTool("plan_day")!, {
+      workout_template: "push day",
+      meals: [
+        { type: "breakfast", food: "Oats with milk" },
+        { type: "breakfast", food: "oats with milk" },
+      ],
+    });
+    expect(planned.status).toBe(200);
+    const data = (
+      planned.body as {
+        data: {
+          day_id: string;
+          planned_workouts: { name: string }[];
+          planned_meals: { type: string; items: unknown[] }[];
+        };
+      }
+    ).data;
+    expect(data.planned_workouts).toEqual([expect.objectContaining({ name: "Push day" })]);
+    expect(data.planned_meals).toEqual([
+      expect.objectContaining({ type: "breakfast", items: [expect.anything(), expect.anything()] }),
+    ]);
+    const foreignFood = await callTool(ctx, findTool("plan_day")!, { meals: [{ type: "lunch", food: "Their food" }] });
+    expect(foreignFood.status).toBe(400);
+
+    const rest = await callTool(ctx, findTool("plan_day")!, { rest_day: true });
+    expect(rest.status).toBe(200);
+    const state = () =>
+      db.query<{ gym_status: string | null; workouts: string; items: string }>(
+        `select d.gym_status,
+          (select count(*) from public.workouts w
+            where w.day_id = d.id and w.is_planned and w.deleted_at is null) as workouts,
+          (select count(*) from public.meal_items i join public.meals m on m.id = i.meal_id
+            where m.day_id = d.id and m.is_planned and i.deleted_at is null and m.deleted_at is null) as items
+         from public.days d where d.id = $1`,
+        [data.day_id],
+      );
+    expect((await state()).rows[0]).toEqual({ gym_status: "rest_day", workouts: "0", items: "2" });
+
+    const session = { db: owner.client, userId: owner.id };
+    expect(await undoAgentAction(session, (rest.body as { audit_id: string }).audit_id)).toMatchObject({ ok: true });
+    expect((await state()).rows[0]).toEqual({ gym_status: null, workouts: "1", items: "2" });
+    expect(await undoAgentAction(session, (planned.body as { audit_id: string }).audit_id)).toMatchObject({
+      ok: true,
+    });
+    expect((await state()).rows[0]).toEqual({ gym_status: null, workouts: "0", items: "0" });
+  });
+});

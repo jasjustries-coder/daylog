@@ -9,6 +9,9 @@ const { toolDescription, toolInputSchema } = await import("@/lib/agent/schema");
 const EXPECTED = [
   "get_day",
   "list_days",
+  "search",
+  "get_insights",
+  "list_trackers",
   "plan_day",
   "add_task",
   "update_task",
@@ -22,6 +25,7 @@ const EXPECTED = [
   "update_meal",
   "save_food",
   "log_metrics",
+  "set_tracker_value",
   "write_reflection",
   "add_note",
   "get_photo_upload_url",
@@ -36,11 +40,8 @@ describe("agent tool registry", () => {
     for (const n of names) expect(n).toMatch(/^[a-z][a-z_]*$/);
   });
 
-  it("keeps the TODO stubs out of the registry", () => {
-    const names = TOOLS.map((t) => t.name);
-    for (const stub of ["search", "get_insights", "search_foods", "set_tracker_value"]) {
-      expect(names).not.toContain(stub);
-    }
+  it("keeps the search_foods TODO stub out of the registry", () => {
+    expect(TOOLS.map((t) => t.name)).not.toContain("search_foods");
   });
 
   it("gives every tool a valid example and an object JSON schema (FR-AGT-8)", () => {
@@ -69,6 +70,68 @@ describe("agent tool registry", () => {
 
   it("marks reads and writes correctly", () => {
     const reads = TOOLS.filter((t) => t.scope === "read").map((t) => t.name);
-    expect(reads.sort()).toEqual(["export_data", "get_day", "list_days"]);
+    expect(reads.sort()).toEqual(["export_data", "get_day", "get_insights", "list_days", "list_trackers", "search"]);
+  });
+});
+
+describe("Phase 3 tool schemas", () => {
+  const tool = (name: string) => TOOLS.find((t) => t.name === name)!;
+  const valid = (name: string, input: unknown) => tool(name).input.safeParse(input).success;
+
+  it("search: needs words, checks dates, moods and the date order", () => {
+    expect(valid("search", { query: "headache" })).toBe(true);
+    expect(valid("search", { query: "gym", gym: true, mood_min: 3, mood_max: 5, tag: "deep-work", limit: 10 })).toBe(
+      true,
+    );
+    expect(valid("search", { query: "  " })).toBe(false);
+    expect(valid("search", { query: "x", from: "1/12/2026" })).toBe(false);
+    expect(valid("search", { query: "x", mood_min: 6 })).toBe(false);
+    expect(valid("search", { query: "x", from: "2026-12-02", to: "2026-12-01" })).toBe(false);
+    expect(valid("search", { query: "x", limit: 500 })).toBe(false);
+  });
+
+  it("get_insights: inclusive range of at most 731 days", () => {
+    expect(valid("get_insights", { from: "2026-11-01", to: "2026-11-01" })).toBe(true);
+    expect(valid("get_insights", { from: "2026-11-02", to: "2026-11-01" })).toBe(false);
+    expect(valid("get_insights", { from: "2024-01-01", to: "2026-11-30" })).toBe(false);
+    expect(valid("get_insights", { from: "2026-11-01" })).toBe(false);
+    expect(tool("get_insights").description).toMatch(/kcal/);
+    expect(tool("get_insights").description).toMatch(/kg/);
+  });
+
+  it("list_trackers: optional date", () => {
+    expect(valid("list_trackers", {})).toBe(true);
+    expect(valid("list_trackers", { date: "2026-12-01" })).toBe(true);
+    expect(valid("list_trackers", { date: "tomorrow" })).toBe(false);
+  });
+
+  it("set_tracker_value: tracker by name or id, any value type, null clears", () => {
+    expect(valid("set_tracker_value", { tracker: "Water", value: 2.5 })).toBe(true);
+    expect(valid("set_tracker_value", { tracker_id: "00000000-0000-4000-8000-000000000000", value: true })).toBe(true);
+    expect(valid("set_tracker_value", { tracker: "Journal", value: "Felt calm" })).toBe(true);
+    expect(valid("set_tracker_value", { tracker: "Water", value: null })).toBe(true);
+    expect(valid("set_tracker_value", { value: 3 })).toBe(false);
+    expect(valid("set_tracker_value", { tracker: "Water" })).toBe(false);
+    expect(valid("set_tracker_value", { tracker_id: "nope", value: 1 })).toBe(false);
+    expect(tool("set_tracker_value").description).toMatch(/minutes/);
+  });
+
+  it("plan_day: tasks, a workout template or rest day, and My Foods meals", () => {
+    expect(valid("plan_day", { tasks: [{ title: "Report" }] })).toBe(true);
+    expect(valid("plan_day", { rest_day: true })).toBe(true);
+    expect(valid("plan_day", { workout_template: "Push day" })).toBe(true);
+    expect(valid("plan_day", { meals: [{ type: "lunch", food: "Dal and rice" }] })).toBe(true);
+    expect(valid("plan_day", {})).toBe(false);
+    expect(valid("plan_day", { rest_day: false })).toBe(false);
+    expect(valid("plan_day", { rest_day: true, workout_template: "Push day" })).toBe(false);
+    expect(valid("plan_day", { meals: [{ type: "lunch" }] })).toBe(false);
+    expect(valid("plan_day", { meals: [{ type: "brunch", food: "Eggs" }] })).toBe(false);
+    expect(valid("plan_day", { tasks: [] })).toBe(false);
+  });
+
+  it("search snippets turn highlight markers into **bold**", async () => {
+    const { snippetToMarkdown } = await import("@/lib/agent/tools/search");
+    expect(snippetToMarkdown("a \uE000headache\uE001 again")).toBe("a **headache** again");
+    expect(snippetToMarkdown("plain")).toBe("plain");
   });
 });

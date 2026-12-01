@@ -6,12 +6,15 @@ import { addTask } from "./add-task";
 import { deleteTask } from "./delete-task";
 import { exportData } from "./export-data";
 import { getDay } from "./get-day";
+import { getInsightsTool } from "./get-insights";
 import { listDays } from "./list-days";
 import { logMetrics } from "./log-metrics";
 import { logTimeEntry } from "./log-time-entry";
 import { logMeal, saveFood, updateMealTool } from "./meals";
 import { getPhotoUploadUrl } from "./photo-upload";
 import { planDay } from "./plan-day";
+import { searchTool } from "./search";
+import { listTrackersTool, setTrackerValueTool } from "./trackers";
 import { startTimerTool, stopTimerTool } from "./timer";
 import { updateTaskTool } from "./update-task";
 import { logWorkout, updateWorkout } from "./workouts";
@@ -20,11 +23,14 @@ import { writeReflection } from "./write-reflection";
 /**
  * Every registered tool. MCP (`tools/list`, `tools/call`), REST (`POST /api/v1/<name>`) and the OpenAPI spec are all
  * generated from this list, so adding a tool is one file plus one line here.
- * Not registered yet (TODO stubs in this folder): search, get_insights, search_foods, set_tracker_value.
+ * Not registered yet (TODO stub in this folder): search_foods.
  */
 export const TOOLS: readonly AgentTool[] = [
   getDay,
   listDays,
+  searchTool,
+  getInsightsTool,
+  listTrackersTool,
   planDay,
   addTask,
   updateTaskTool,
@@ -38,6 +44,7 @@ export const TOOLS: readonly AgentTool[] = [
   updateMealTool,
   saveFood,
   logMetrics,
+  setTrackerValueTool,
   writeReflection,
   addNote,
   getPhotoUploadUrl,
