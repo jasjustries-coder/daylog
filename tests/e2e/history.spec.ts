@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { nextServerAction } from "./server-actions";
 
 async function expectNoHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -13,6 +14,7 @@ const PROJECT_DAY: Record<string, string> = {
 };
 
 test("Today: metrics via quick-add, habit toggle, score ring", async ({ page }, info) => {
+  test.slow(); // several Today renders and reloads; the shared owner's today grows with every run
   const habit = `E2E hist ${info.project.name} ${Date.now()}`;
   await page.goto("/settings/habits");
   await page.getByRole("button", { name: "Add habit" }).click();
@@ -27,7 +29,8 @@ test("Today: metrics via quick-add, habit toggle, score ring", async ({ page }, 
   await page.getByRole("button", { name: "Quick add" }).click();
   await page.locator('[data-quick-add="metric"]').click();
   const sheet = page.getByRole("dialog", { name: "Body metrics" });
-  await expect(sheet).toBeVisible();
+  // The quick-add link navigates to Today with ?log=metric, which re-renders the page before the sheet opens.
+  await expect(sheet).toBeVisible({ timeout: 15_000 });
   // Every viewport runs this at once against the same day, so all write the same values.
   const steps = "8123";
   await sheet.getByLabel("Weight (kg)").fill("72.4");
@@ -44,17 +47,21 @@ test("Today: metrics via quick-add, habit toggle, score ring", async ({ page }, 
   // Habit chip toggles instantly and persists.
   const chip = page.getByRole("region", { name: "Habits" }).getByRole("button", { name: habit });
   await expect(chip).toHaveAttribute("aria-pressed", "false");
+  let toggled = nextServerAction(page);
   await chip.click();
   await expect(chip).toHaveAttribute("aria-pressed", "true");
-  await page.waitForLoadState("networkidle");
+  await toggled;
+  // The quick-add link opened the sheet with ?log=metric; reloading before the app drops it reopens the sheet.
+  await expect(page).not.toHaveURL(/[?&]log=metric/, { timeout: 15_000 });
   await page.reload();
   await expect(chip).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("img", { name: /^Day score \d+ out of 100$/ })).toBeVisible();
 
   // Clean up: uncheck and delete the habit.
+  toggled = nextServerAction(page);
   await chip.click();
   await expect(chip).toHaveAttribute("aria-pressed", "false");
-  await page.waitForLoadState("networkidle");
+  await toggled;
   await page.goto("/settings/habits");
   await page.getByRole("listitem").filter({ hasText: habit }).getByRole("button", { name: "Delete habit" }).click();
   await expect(page.getByText("Habit deleted")).toBeVisible();
@@ -77,6 +84,8 @@ test("History: current month with today marked, day view, previous month", async
 
   await todayCell.click();
   await expect(page).toHaveURL(/\/day\/\d{4}-\d{2}-\d{2}$/);
+  // The day view streams in; with every viewport running at once it can take longer than the default 5 s.
+  await expect(page.getByRole("region", { name: "Plan vs actual" })).toBeVisible({ timeout: 15_000 });
   for (const name of [
     "Plan vs actual",
     "Time worked",
@@ -130,6 +139,6 @@ test("History and Day view fit a 360px phone", async ({ page }) => {
   expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
   await expectNoHorizontalScroll(page);
   await page.locator('a[aria-current="date"]').click();
-  await expect(page.getByRole("region", { name: "Plan vs actual" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Plan vs actual" })).toBeVisible({ timeout: 15_000 });
   await expectNoHorizontalScroll(page);
 });

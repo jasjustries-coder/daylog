@@ -10,6 +10,7 @@ const EXPECTED = [
   "get_day",
   "list_days",
   "search",
+  "search_foods",
   "get_insights",
   "list_trackers",
   "plan_day",
@@ -40,10 +41,6 @@ describe("agent tool registry", () => {
     for (const n of names) expect(n).toMatch(/^[a-z][a-z_]*$/);
   });
 
-  it("keeps the search_foods TODO stub out of the registry", () => {
-    expect(TOOLS.map((t) => t.name)).not.toContain("search_foods");
-  });
-
   it("gives every tool a valid example and an object JSON schema (FR-AGT-8)", () => {
     for (const tool of TOOLS) {
       const parsed = tool.input.safeParse(tool.example);
@@ -70,7 +67,15 @@ describe("agent tool registry", () => {
 
   it("marks reads and writes correctly", () => {
     const reads = TOOLS.filter((t) => t.scope === "read").map((t) => t.name);
-    expect(reads.sort()).toEqual(["export_data", "get_day", "get_insights", "list_days", "list_trackers", "search"]);
+    expect(reads.sort()).toEqual([
+      "export_data",
+      "get_day",
+      "get_insights",
+      "list_days",
+      "list_trackers",
+      "search",
+      "search_foods",
+    ]);
   });
 });
 
@@ -88,6 +93,27 @@ describe("Phase 3 tool schemas", () => {
     expect(valid("search", { query: "x", mood_min: 6 })).toBe(false);
     expect(valid("search", { query: "x", from: "2026-12-02", to: "2026-12-01" })).toBe(false);
     expect(valid("search", { query: "x", limit: 500 })).toBe(false);
+  });
+
+  it("search_foods: name or barcode, at least 2 characters, units and basis described", () => {
+    expect(valid("search_foods", { query: "greek yogurt" })).toBe(true);
+    expect(valid("search_foods", { query: "8901058000290" })).toBe(true);
+    expect(valid("search_foods", { query: "x" })).toBe(false);
+    expect(valid("search_foods", { query: "   " })).toBe(false);
+    expect(valid("search_foods", { query: "x".repeat(101) })).toBe(false);
+    expect(valid("search_foods", {})).toBe(false);
+    const text = tool("search_foods").description;
+    expect(text).toMatch(/kcal/);
+    expect(text).toMatch(/grams/);
+    expect(text).toMatch(/per 100 g/);
+    expect(text).toMatch(/serving/);
+  });
+
+  it("save_food: optional digits-only barcode for Open Food Facts results", () => {
+    const base = { name: "Bar", kcal: 200, protein_g: 10 };
+    expect(valid("save_food", base)).toBe(true);
+    expect(valid("save_food", { ...base, barcode: "8901058000290" })).toBe(true);
+    expect(valid("save_food", { ...base, barcode: "89-01" })).toBe(false);
   });
 
   it("get_insights: inclusive range of at most 731 days", () => {

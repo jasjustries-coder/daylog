@@ -1,4 +1,5 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
+import { nextServerAction } from "./server-actions";
 
 /**
  * Journal, habits, trackers and History (FR-JRNL-3/4/5, FR-HAB-2/3, FR-HIST-3/4/5). Every viewport and other
@@ -14,11 +15,7 @@ async function expectNoHorizontalScroll(page: Page) {
 
 /** Resolves when the next server action round trip (result plus refreshed page data) has finished. */
 async function serverAction(page: Page) {
-  const response = await page.waitForResponse(
-    (r) => r.request().method() === "POST" && !!r.request().headers()["next-action"],
-  );
-  await response.finished();
-  return response;
+  return nextServerAction(page);
 }
 
 /** A search-friendly unique word (letters and digits only, so the 'simple' parser keeps it whole). */

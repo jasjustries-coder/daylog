@@ -62,6 +62,21 @@
   `/offline` page. Opening or reloading a page offline uses its last cached copy (verified for Today and a
   workout); in-app link taps offline depend on Next.js falling back to a full page load.
 
+### Slice G — search_foods agent tool and deterministic e2e (FR-FOOD-5, FR-AGT-2)
+
+- `search_foods` agent tool (read scope): My Foods first, then Open Food Facts, by name or barcode. Results give
+  kcal and grams with a `basis` (`serving` or `100g`); My Foods results carry `food_id` for `log_meal`.
+- `save_food` takes an optional `barcode`: the food is saved with `source = openfoodfacts`, and a barcode already
+  in My Foods is reused (`existed: true`).
+- e2e: one shared helper (`tests/e2e/server-actions.ts`) waits for the server action request the test itself
+  started, skipping the app's background actions (photo queue, deleted-photo sweep); optimistic gym sets are
+  waited on until saved; `networkidle` waits replaced with specific action waits; other timing fixes.
+
+#### Assumptions
+
+- Open Food Facts results are logged through `log_meal` as free values (totals) rather than a new item shape;
+  the tool description tells agents to multiply by the amount eaten.
+
 ### Slice D — Insights (FR-ANL-2, FR-ANL-3, FR-ANL-4, FR-ANL-5)
 
 - FR-ANL-2: `/insights` range picker (7 days, 30 days, 90 days, 1 year, custom) kept in the URL

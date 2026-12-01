@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 import { formatTime24, MEAL_TYPES, mealTypeForHour, SCALES } from "@/lib/meals";
+import { saveOffFood } from "@/lib/services/food-search";
 import { foods } from "@/lib/services/libraries";
 import {
   addFoodToMeal,
@@ -159,7 +160,9 @@ export const saveFood = defineTool({
   title: "Save to My Foods",
   description:
     "Adds a food to My Foods for one-tap logging later. Values are per serving: kcal, protein/carbs/fat in grams; " +
-    'serving_desc says what one serving is (e.g. "1 bowl, 250 g").',
+    'serving_desc says what one serving is (e.g. "1 bowl, 250 g"). For an Open Food Facts result from ' +
+    "search_foods, pass its barcode too: it is saved as an Open Food Facts food and, if that barcode is already in " +
+    'My Foods, the existing entry is returned (existed: true). For a "100g" basis result, use serving_desc "100 g".',
   scope: "write",
   input: z.object({
     name: z.string().trim().min(1).max(80).describe("Food name."),
@@ -168,9 +171,30 @@ export const saveFood = defineTool({
     protein_g: z.number().min(0).max(1000).describe("Protein per serving, grams."),
     carbs_g: z.number().min(0).max(1000).optional().describe("Carbohydrates per serving, grams."),
     fat_g: z.number().min(0).max(1000).optional().describe("Fat per serving, grams."),
+    barcode: z
+      .string()
+      .regex(/^\d{4,14}$/, "Barcode is digits only")
+      .optional()
+      .describe("Barcode of an Open Food Facts result (digits)."),
   }),
   example: { name: "Masala oats", serving_desc: "1 bowl (40 g dry)", kcal: 160, protein_g: 5, carbs_g: 27, fat_g: 3 },
   handler: async (ctx, input, audit) => {
+    if (input.barcode) {
+      const saved = await saveOffFood(ctx, {
+        name: input.name,
+        brand: null,
+        barcode: input.barcode,
+        basis: "serving",
+        serving_desc: input.serving_desc ?? "",
+        kcal: input.kcal,
+        protein_g: input.protein_g,
+        carbs_g: input.carbs_g ?? null,
+        fat_g: input.fat_g ?? null,
+      });
+      if (!saved.ok) return saved;
+      if (!saved.data.existed) audit.created("foods", saved.data.food.id);
+      return ok({ food: saved.data.food, existed: saved.data.existed });
+    }
     const result = await foods.create(ctx, { ...input, is_combo: false });
     if (result.ok) audit.created("foods", result.data.id);
     return result.ok ? ok({ food: result.data }) : result;
