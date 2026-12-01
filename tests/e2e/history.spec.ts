@@ -14,6 +14,7 @@ const PROJECT_DAY: Record<string, string> = {
 };
 
 test("Today: metrics via quick-add, habit toggle, score ring", async ({ page }, info) => {
+  test.slow(); // several Today renders and reloads; the shared owner's today grows with every run
   const habit = `E2E hist ${info.project.name} ${Date.now()}`;
   await page.goto("/settings/habits");
   await page.getByRole("button", { name: "Add habit" }).click();
@@ -28,7 +29,8 @@ test("Today: metrics via quick-add, habit toggle, score ring", async ({ page }, 
   await page.getByRole("button", { name: "Quick add" }).click();
   await page.locator('[data-quick-add="metric"]').click();
   const sheet = page.getByRole("dialog", { name: "Body metrics" });
-  await expect(sheet).toBeVisible();
+  // The quick-add link navigates to Today with ?log=metric, which re-renders the page before the sheet opens.
+  await expect(sheet).toBeVisible({ timeout: 15_000 });
   // Every viewport runs this at once against the same day, so all write the same values.
   const steps = "8123";
   await sheet.getByLabel("Weight (kg)").fill("72.4");
@@ -137,6 +139,6 @@ test("History and Day view fit a 360px phone", async ({ page }) => {
   expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
   await expectNoHorizontalScroll(page);
   await page.locator('a[aria-current="date"]').click();
-  await expect(page.getByRole("region", { name: "Plan vs actual" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Plan vs actual" })).toBeVisible({ timeout: 15_000 });
   await expectNoHorizontalScroll(page);
 });

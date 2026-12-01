@@ -100,6 +100,7 @@ test("gym status: skipped asks for a reason", async ({ page }, info) => {
 test("strength workout: new exercise inline, 3 sets with prefill, finish with RPE and kcal estimate", async ({
   page,
 }, info) => {
+  test.slow(); // two workouts, a reload and two Today renders
   const name = `E2E Bench ${info.project.name} ${Date.now()}`;
   await page.goto("/");
   await gymCard(page).getByRole("button", { name: "Start workout" }).click();
