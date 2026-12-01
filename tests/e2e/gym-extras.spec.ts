@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { nextServerAction } from "./server-actions";
 
 /**
  * Workout templates (FR-GYM-5), rest timer (FR-GYM-6, FR-MOB-6) and personal records (FR-GYM-7). Every
@@ -15,9 +16,9 @@ async function expectNoHorizontalScroll(page: Page) {
 
 /** Clicks something that runs a server action and waits until the action's response has fully arrived. */
 async function clickAndSettle(page: Page, target: Locator) {
-  const response = page.waitForResponse((r) => r.request().method() === "POST");
+  const settled = nextServerAction(page);
   await target.click();
-  await (await response).finished();
+  await settled;
 }
 
 async function startEmptyStrength(page: Page) {
@@ -111,6 +112,8 @@ test("save a workout as template, start from it with last weights, rest timer an
 
   await clickAndSettle(page, card.getByRole("button", { name: "Add set" }));
   await expect(card.getByTestId("set-summary")).toHaveCount(2);
+  // Optimistic rows keep their edit button disabled until saved; the template must see both sets.
+  await expect(card.getByRole("button", { name: /^Edit set \d/, disabled: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Save as template" }).click();
   const save = page.getByRole("dialog", { name: "Save as template" });
   await save.getByLabel("Template name").fill(template);
@@ -142,6 +145,7 @@ test("save a workout as template, start from it with last weights, rest timer an
   await planned.getByLabel("Weight (kg)", { exact: true }).fill("62.5");
   await clickAndSettle(page, planned.getByRole("button", { name: "Add set" }));
   await expect(page.getByText(`New PR: ${exercise}`).first()).toBeVisible();
+  await expect(planned.getByRole("button", { name: /^Edit set \d/, disabled: true })).toHaveCount(0);
   await page.reload();
   const rows = planned.getByTestId("set-summary");
   await expect(rows).toHaveText(["10 × 60 kg", "10 × 62.5 kg"]);

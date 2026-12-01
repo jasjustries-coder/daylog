@@ -6,6 +6,7 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { addDays, todayFor } from "../../lib/day";
 import { WEEKDAYS, weekdayOf } from "../../lib/recurrence";
 import { E2E_OWNER_EMAIL, localSupabase } from "./local-env";
+import { nextServerAction } from "./server-actions";
 
 /**
  * Planning (FR-PLAN-3/4/5/6, FR-TASK-5). Every viewport and other specs share one test owner, one today and
@@ -74,12 +75,12 @@ async function dayRow(date: string) {
 const unique = (info: TestInfo, label: string) => `${label} ${info.project.name} ${Date.now()}`;
 const dialog = (page: Page) => page.getByRole("dialog");
 
-async function serverAction(page: Page) {
-  const response = await page.waitForResponse(
-    (r) => r.request().method() === "POST" && !!r.request().headers()["next-action"],
-  );
-  await response.finished();
-  return response;
+/**
+ * Waits for a server action's response. Pages also run background actions (e.g. on load), so pass `match`, a
+ * string from the action's arguments, to wait for the right one.
+ */
+async function serverAction(page: Page, match?: string) {
+  return nextServerAction(page, match);
 }
 
 async function expectNoHorizontalScroll(page: Page) {
@@ -145,7 +146,7 @@ test("plan tomorrow's workout: template, rest day, clear", async ({ page }, info
     await page.goto("/plan");
     const region = page.getByRole("region", { name: "Workout" });
     const option = region.getByRole("button", { name, exact: true });
-    let saved = serverAction(page);
+    let saved = serverAction(page, tpl.id);
     await option.click();
     await saved;
     await expect(option).toHaveAttribute("aria-pressed", "true");
@@ -161,13 +162,13 @@ test("plan tomorrow's workout: template, rest day, clear", async ({ page }, info
       .is("deleted_at", null);
     expect(planned.data).toEqual([{ template_id: tpl.id, is_planned: true }]);
 
-    saved = serverAction(page);
+    saved = serverAction(page, '"rest"');
     await region.getByRole("button", { name: "Rest day", exact: true }).click();
     await saved;
     await expect(region.getByTestId("planned-workout")).toHaveText("Planned: rest day");
     expect((await dayRow(tomorrow)).gym_status).toBe("rest_day");
 
-    saved = serverAction(page);
+    saved = serverAction(page, '"none"');
     await region.getByRole("button", { name: "Clear plan" }).click();
     await saved;
     await expect(region.getByTestId("planned-workout")).toHaveText("No workout planned.");
@@ -196,6 +197,8 @@ test("a planned workout started on its day becomes the real workout", async ({ p
     await expect(gym.getByRole("list", { name: "Planned workout" })).toContainText(name);
     await gym.getByRole("button", { name: `Start planned ${name}` }).click();
     await page.waitForURL(`**/workout/${workout.id}`);
+    // Let the client navigation finish before leaving, or it can interrupt the next page.goto.
+    await expect(page.getByRole("button", { name: "Delete workout" })).toBeVisible();
     const { data: row } = await db.from("workouts").select("is_planned, started_at").eq("id", workout.id).single();
     expect(row!.is_planned).toBe(false);
     expect(row!.started_at).not.toBeNull();

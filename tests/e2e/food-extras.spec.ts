@@ -2,6 +2,7 @@ import { randomInt } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { E2E_OWNER_EMAIL, localSupabase } from "./local-env";
+import { nextServerAction } from "./server-actions";
 
 /**
  * Open Food Facts search (FR-FOOD-5) against the local fixture server (tests/e2e/off-fixture-server.mjs, via
@@ -26,9 +27,9 @@ async function expectNoHorizontalScroll(page: Page) {
 }
 
 async function clickAndSettle(page: Page, target: Locator) {
-  const response = page.waitForResponse((r) => r.request().method() === "POST");
+  const settled = nextServerAction(page);
   await target.click();
-  await (await response).finished();
+  await settled;
 }
 
 async function openSearch(page: Page) {

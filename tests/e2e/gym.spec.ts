@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { E2E_OWNER_EMAIL, localSupabase } from "./local-env";
+import { nextServerAction } from "./server-actions";
 
 /**
  * Gym attendance and workout logging (FR-GYM-1/2/3/4/8). Other specs and viewports write to the same test
@@ -27,9 +28,16 @@ async function expectNoHorizontalScroll(page: Page) {
 
 /** Clicks something that runs a server action and waits until the action's response has fully arrived. */
 async function clickAndSettle(page: Page, target: Locator) {
-  const response = page.waitForResponse((r) => r.request().method() === "POST");
+  const settled = nextServerAction(page);
   await target.click();
-  await (await response).finished();
+  await settled;
+}
+
+/** Every set row's edit button is enabled only once that set is saved (optimistic rows stay disabled). */
+async function expectSetsSaved(card: Locator, count: number) {
+  for (let n = 1; n <= count; n++) {
+    await expect(card.getByRole("button", { name: new RegExp(`^Edit set ${n}:`) })).toBeEnabled();
+  }
 }
 
 /** Clears the status first when this page already shows it as active (tapping the active one clears it). */
@@ -124,10 +132,12 @@ test("strength workout: new exercise inline, 3 sets with prefill, finish with RP
   await card.getByRole("button", { name: "Fewer reps" }).click();
   await expect(weight).toHaveValue("62.5");
   await expect(reps).toHaveValue("9");
-  await clickAndSettle(page, card.getByRole("button", { name: "Add set" }));
+  await card.getByRole("button", { name: "Add set" }).click();
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(2)).toHaveText("9 × 62.5 kg");
   await expectNoHorizontalScroll(page);
+  // Optimistic sets keep their edit button disabled until the server has saved them; wait for all three.
+  await expectSetsSaved(card, 3);
 
   // Saved: still there after a reload.
   await page.reload();

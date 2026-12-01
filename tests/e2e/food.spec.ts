@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 import { localSupabase } from "./local-env";
+import { nextServerAction } from "./server-actions";
 
 const PHOTO = join(__dirname, "fixtures", "meal.jpg");
 
@@ -53,13 +54,15 @@ test("meal with photo, My Foods item scaled ×1.5, totals, delete with undo", as
   const item = page.getByTestId("meal-item").filter({ hasText: name });
   await expect(item.getByTestId("meal-item-kcal")).toHaveText("200");
   await expect(item.getByRole("button", { name: "×1", exact: true })).toBeEnabled();
+  // Wait for the scale server action itself (its arguments carry 1.5), not just any request.
+  const scaled = nextServerAction(page, "1.5");
   await item.getByRole("button", { name: "×1.5" }).click();
   await expect(item.getByTestId("meal-item-kcal")).toHaveText("300");
   await expect(page.getByTestId("meal-total-kcal")).toHaveText("300");
   await expect(page.getByTestId("meal-total-protein")).toHaveText("15");
 
   // Persisted: the copied, scaled values survive a reload.
-  await page.waitForLoadState("networkidle");
+  await scaled;
   await page.reload();
   await expect(item.getByTestId("meal-item-kcal")).toHaveText("300");
   await expect(item.getByRole("button", { name: "×1.5" })).toHaveAttribute("aria-pressed", "true");
@@ -70,17 +73,26 @@ test("meal with photo, My Foods item scaled ×1.5, totals, delete with undo", as
   await expect(row.locator("img")).toBeVisible();
   await expect(row).toContainText("300");
   await expect(food(page).getByText("Burned (estimate)")).toBeVisible();
-  // Other runs log meals at the same time, so compare the total with the rows of the same render.
-  const { total, rows } = await page.evaluate(() => {
-    const region = document.querySelector('[aria-labelledby="food-title"]')!;
-    const total = Number(region.querySelector('[data-testid="food-calories"]')!.textContent);
-    const rows = [...region.querySelectorAll('ul[aria-label="Meals today"] a')].map((a) =>
-      Number(a.querySelector('[data-testid="meal-row-kcal"]')!.textContent),
-    );
-    return { total, rows };
-  });
-  expect(total).toBeGreaterThanOrEqual(300);
-  expect(Math.abs(total - rows.reduce((a, b) => a + b, 0))).toBeLessThanOrEqual(rows.length);
+  // Other runs log meals at the same time, and the day total and the meal rows are read by separate queries, so
+  // one render can straddle another run's write. Compare them within a render, reloading until a quiet moment.
+  await expect(async () => {
+    const { total, rows } = await page.evaluate(() => {
+      const region = document.querySelector('[aria-labelledby="food-title"]')!;
+      const total = Number(region.querySelector('[data-testid="food-calories"]')!.textContent);
+      const rows = [...region.querySelectorAll('ul[aria-label="Meals today"] a')].map((a) =>
+        Number(a.querySelector('[data-testid="meal-row-kcal"]')!.textContent),
+      );
+      return { total, rows };
+    });
+    try {
+      expect(total).toBeGreaterThanOrEqual(300);
+      expect(Math.abs(total - rows.reduce((a, b) => a + b, 0))).toBeLessThanOrEqual(rows.length);
+    } catch (error) {
+      await page.reload();
+      await expect(food(page).getByText("Burned (estimate)")).toBeVisible();
+      throw error;
+    }
+  }).toPass({ timeout: 20_000 });
   await expectNoHorizontalScroll(page);
 
   // 5. Delete with undo, then delete for good.
