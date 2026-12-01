@@ -567,7 +567,15 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "ensure_day":
+            "add_water":
+{ Args: { "p_day_id": string,"p_delta": number }; Returns: number
+                           },
+"agent_rate_hit":
+{ Args: { "p_limit"?: number,"p_token_id": string }; Returns: {
+              "allowed": boolean,"reset_at": string,"used": number
+            }[]
+                           },
+"ensure_day":
 { Args: { "p_date": string }; Returns: {
               "closed_at": string | null,
 "created_at": string,
@@ -594,11 +602,51 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"ensure_day_for":
+{ Args: { "p_date": string,"p_user_id": string }; Returns: {
+              "closed_at": string | null,
+"created_at": string,
+"date": string,
+"deleted_at": string | null,
+"energy": number | null,
+"gym_skip_reason": string | null,
+"gym_status": string | null,
+"id": string,
+"mood": number | null,
+"reflection_bad": string | null,
+"reflection_change": string | null,
+"reflection_well": string | null,
+"score": number | null,
+"status": string,
+"updated_at": string | null,
+"user_id": string,
+"verdict_didnt": string | null,
+"verdict_worked": string | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "days"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"get_insights":
+{ Args: { "p_from": string,"p_to": string,"p_user_id": string }; Returns: Json
+                           },
 "health_check":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"history_filter_days":
+{ Args: { "p_from"?: string,"p_gym"?: boolean,"p_mood_max"?: number,"p_mood_min"?: number,"p_tag"?: string,"p_to"?: string,"p_user_id": string }; Returns: {
+              "date": string,"day_id": string,"mood": number,"score": number
+            }[]
+                           },
 "recompute_day_score":
 { Args: { "p_day_id": string }; Returns: number
+                           },
+"search_history":
+{ Args: { "p_from"?: string,"p_gym"?: boolean,"p_limit"?: number,"p_mood_max"?: number,"p_mood_min"?: number,"p_query": string,"p_tag"?: string,"p_to"?: string,"p_user_id": string }; Returns: {
+              "date": string,"day_id": string,"entity_id": string,"kind": string,"meal_id": string,"rank": number,"snippet": string
+            }[]
                            }
           }
           Enums: {

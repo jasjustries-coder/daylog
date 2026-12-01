@@ -15,10 +15,10 @@ import { comboNameSchema, createMealSchema, mealItemSchema, scaleSchema, updateM
 import { idSchema } from "@/lib/schemas/settings";
 import type { Tables } from "@/lib/supabase/database.types";
 import type { ServiceContext } from "./context";
-import { getOrCreateToday, setDayStatusInProgress } from "./days";
+import { ensureLoggableDay, getOrCreateToday, setDayStatusInProgress, type Day } from "./days";
 import type { Food } from "./libraries";
 import { listPhotos, purgeEntityPhotos, signPhotos, type SignedPhoto } from "./photos";
-import { getProfile } from "./profile";
+import { getProfile, type Profile } from "./profile";
 import { dbFail, fail, fromZodError, ok, ServiceError, type Result } from "./result";
 
 /** Meals and their items (FR-FOOD-1–3). Item values are copied, never referenced (food_id is kept for stats). */
@@ -149,11 +149,27 @@ export async function getMealDetail(ctx: ServiceContext, id: unknown): Promise<M
 
 // ---------------------------------------------------------------------------------------------- meals
 
-/** New meal on today, eaten now; the type is guessed from the local hour unless given (FR-FOOD-1). */
-export async function createMeal(ctx: ServiceContext, input: unknown): Promise<Result<Meal>> {
+/**
+ * New meal on today, eaten now; the type is guessed from the local hour unless given (FR-FOOD-1). The API can
+ * pass an earlier `date` to back-fill; the caller then sets the time with `updateMeal`.
+ */
+export async function createMeal(
+  ctx: ServiceContext,
+  input: unknown,
+  opts: { date?: string } = {},
+): Promise<Result<Meal>> {
   const parsed = createMealSchema.safeParse(input ?? {});
   if (!parsed.success) return fromZodError(parsed.error);
-  const { day, profile } = await getOrCreateToday(ctx);
+  let day: Day;
+  let profile: Profile;
+  if (opts.date) {
+    const resolved = await ensureLoggableDay(ctx, opts.date);
+    if (!resolved.ok) return resolved;
+    day = resolved.data;
+    profile = await getProfile(ctx);
+  } else {
+    ({ day, profile } = await getOrCreateToday(ctx));
+  }
   const now = new Date();
   const type = parsed.data.type ?? mealTypeForHour(wallClock(now, profile.timezone).hour, profile.day_start_hour);
   const { data, error } = await ctx.db
