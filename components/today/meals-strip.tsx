@@ -3,6 +3,7 @@ import { Camera, Utensils } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { AddMealButtons } from "@/components/food/add-meal-buttons";
 import { PendingPhotosBadge } from "@/components/food/photo-queue";
+import { PlannedMealsToday } from "@/components/plan/planned-today";
 import { MEAL_TYPE_LABEL } from "@/lib/meals";
 import { getUserContext } from "@/lib/services/context";
 import { listMealsForDay } from "@/lib/services/meals";
@@ -76,6 +77,7 @@ export async function MealsStrip({ day, summary, profile }: TodaySectionProps) {
             </dd>
           </div>
         </dl>
+        <PlannedMealsToday dayId={day.id} />
 
         {meals.length === 0 ? (
           <EmptyState

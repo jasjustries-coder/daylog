@@ -36,6 +36,39 @@
 - A PR is a day whose best weight or best Epley 1RM for an exercise beats every earlier day; the first session of
   an exercise is a baseline, not a record. "Calories out" is kcal burned in logged workouts (no BMR).
 
+### Slice A — Planning (FR-PLAN-3/4/5/6, FR-TASK-5)
+
+- FR-PLAN-3: Plan tomorrow → Workout: pick a workout template (a planned `workouts` row, `is_planned = true`,
+  type from the template's most common exercise type) or "Rest day" (`days.gym_status = rest_day`); tap again or
+  "Clear plan" to clear. Today's Gym card shows the planned workout with "Start": it becomes the real workout
+  (`is_planned = false`, `started_at = now`, template kept) and opens the logger.
+- FR-PLAN-4: Plan tomorrow → Meals: tap My Foods items into a planned meal per type (one serving each, values
+  copied), remove with undo; planned kcal and protein against targets. Today's Food card lists planned meals as
+  "not counted". Score, `daily_summary` and Today's totals already skip `is_planned` rows (checked, unchanged).
+- FR-PLAN-5: Plan tomorrow → Timeline: 30-minute grid, timed tasks as blocks (overlaps side by side). Phones and
+  tablets tap a block to edit it; desktop (≥ 1024 px, mouse) drags a block to move it or its bottom edge to
+  resize (15-minute snap), optimistic with rollback. On desktop the timeline sits beside the lists.
+- FR-PLAN-6: Settings → Recurring tasks: daily, weekdays or weekly on chosen days, optional start and estimate,
+  pause, delete with undo. `ensure_day` already inserts tasks from active rules once, on day creation (verified,
+  no migration needed).
+- FR-TASK-5: plan vs actual per task (planned minutes vs tracked minutes, planned start vs first time-entry
+  start, "20m late / early / on time") in Today's task sheet and on the Day view.
+- Services `lib/services/{planning,recurring}.ts`, schemas `lib/schemas/planning.ts`, pure helpers
+  `lib/{timeline,recurrence,plan-actual,planning}.ts` with unit tests; Playwright `tests/e2e/planning.spec.ts`.
+
+#### Assumptions
+
+- Planning (workout, meals, timeline) is for tomorrow only, matching the "Plan tomorrow" screen.
+- One planned workout per day: picking another template replaces it; a template and a rest day exclude each
+  other. Starting a planned workout sets the gym status to "went" only when none was set.
+- A rule saved after tomorrow's day already exists is added to tomorrow once (if the weekday matches and the day
+  has never had a task from that rule, deleted ones included); today is never changed. Deleting or pausing a rule
+  keeps tasks already created.
+- Timeline blocks without an end last the estimate, else 30 minutes; blocks stop at midnight (stored as 23:59).
+  Tasks after midnight but before the day start hour show at the top of the grid.
+- Plan vs actual counts finished time entries only; a running timer shows as "+ running".
+- Planned meals are not copied into eaten meals; the owner logs what was actually eaten as usual.
+
 ## Phase 2 — Daily loop (in progress)
 
 Foundation slice:

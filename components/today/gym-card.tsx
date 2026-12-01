@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { GymStatusControls } from "@/components/gym/gym-status";
+import { PlannedWorkoutToday } from "@/components/plan/planned-today";
 import { Badge } from "@/components/ui/badge";
 import type { WorkoutType } from "@/lib/calories";
 import type { GymStatus } from "@/lib/schemas/workouts";
@@ -22,6 +23,7 @@ export async function GymCard({ day, profile }: TodaySectionProps) {
           status={(day.gym_status as GymStatus | null) ?? null}
           reason={day.gym_skip_reason}
         />
+        <PlannedWorkoutToday dayId={day.id} />
         {workouts.length > 0 && (
           <ul className="flex flex-col gap-1" aria-label="Today's workouts">
             {workouts.map((w) => (

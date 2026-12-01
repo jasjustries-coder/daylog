@@ -6,6 +6,7 @@ import {
   CircleCheck,
   Dumbbell,
   LogOut,
+  Repeat,
   Smartphone,
   Tag,
   User,
@@ -33,6 +34,12 @@ const LINKS: { href: string; label: string; description: string; icon: LucideIco
   },
   { href: "/settings/foods", label: "My Foods", description: "Foods and meals you log often", icon: Apple },
   { href: "/settings/habits", label: "Habits", description: "Daily habits to check off", icon: CircleCheck },
+  {
+    href: "/settings/recurring",
+    label: "Recurring tasks",
+    description: "Daily, weekday or weekly tasks added to your plan",
+    icon: Repeat,
+  },
   {
     href: "/settings/install",
     label: "Install on iPhone",

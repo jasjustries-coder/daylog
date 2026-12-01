@@ -1,6 +1,7 @@
 import "server-only";
 
 import { classifyDate, isIsoMonth, monthRange } from "@/lib/history";
+import { planVsActual, type PlanVsActual } from "@/lib/plan-actual";
 import { dayEditSchema } from "@/lib/schemas/day-entry";
 import { isIsoDate, todayFor } from "@/lib/day";
 import type { ServiceContext } from "./context";
@@ -39,6 +40,8 @@ export type DayTask = {
   carryCount: number;
   category: { name: string; color: string | null } | null;
   plannedStart: string | null;
+  /** FR-TASK-5: planned vs tracked minutes and planned vs actual start. */
+  planVsActual: PlanVsActual;
 };
 
 export type DaySet = {
@@ -111,12 +114,12 @@ export async function getDayDetail(ctx: ServiceContext, date: string): Promise<D
   const day = await getDay(ctx, date);
   if (!day) return { kind: "empty", date, today, isToday: kind === "today" };
 
-  const [summary, tasks, categories, workouts, meals, metrics, habits, notes] = await Promise.all([
+  const [summary, tasks, categories, workouts, meals, metrics, habits, notes, entries] = await Promise.all([
     getDailySummary(ctx, day.id),
     ctx.db
       .from("tasks")
       .select(
-        "id, title, status, skip_reason, is_unplanned, carried_from_task_id, carry_count, planned_start, sort_order, categories(name, color)",
+        "id, title, status, skip_reason, is_unplanned, carried_from_task_id, carry_count, planned_start, planned_end, est_minutes, sort_order, categories(name, color)",
       )
       .eq("user_id", ctx.userId)
       .eq("day_id", day.id)
@@ -153,8 +156,14 @@ export async function getDayDetail(ctx: ServiceContext, date: string): Promise<D
       .eq("entity_id", day.id)
       .is("deleted_at", null)
       .order("created_at"),
+    ctx.db
+      .from("time_entries")
+      .select("task_id, started_at, ended_at")
+      .eq("user_id", ctx.userId)
+      .eq("day_id", day.id)
+      .is("deleted_at", null),
   ]);
-  for (const r of [tasks, categories, workouts, meals, notes]) {
+  for (const r of [tasks, categories, workouts, meals, notes, entries]) {
     if (r.error) throw new ServiceError("Could not load the day", r.error.code);
   }
 
@@ -191,6 +200,7 @@ export async function getDayDetail(ctx: ServiceContext, date: string): Promise<D
       carryCount: t.carry_count,
       category: t.categories ? { name: t.categories.name, color: t.categories.color } : null,
       plannedStart: t.planned_start,
+      planVsActual: planVsActual(t, entries.data ?? [], profile.timezone),
     })),
     minutesTotal: summary?.minutes_tracked ?? 0,
     minutesByCategory: byCategory,
