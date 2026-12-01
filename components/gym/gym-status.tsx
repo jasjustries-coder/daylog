@@ -8,6 +8,7 @@ import { Field } from "@/components/settings/field";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { GymStatus } from "@/lib/schemas/workouts";
+import type { TemplateOption } from "@/lib/templates";
 import { cn } from "@/lib/utils";
 import { BottomSheet } from "./bottom-sheet";
 import { WorkoutTypePicker } from "./workout-type-picker";
@@ -33,10 +34,12 @@ export function GymStatusControls({
   dayId,
   status,
   reason,
+  templates = [],
 }: {
   dayId: string;
   status: GymStatus | null;
   reason: string | null;
+  templates?: TemplateOption[];
 }) {
   const [state, setOptimistic] = useOptimistic<State, State>({ status, reason }, (_, next) => next);
   const [skipOpen, setSkipOpen] = useState(false);
@@ -101,9 +104,13 @@ export function GymStatusControls({
         open={startOpen}
         onOpenChange={setStartOpen}
         title="Start workout"
-        description="Pick a type; the clock starts now."
+        description={
+          templates.length > 0
+            ? "Pick a template or a type; the clock starts now."
+            : "Pick a type; the clock starts now."
+        }
       >
-        <WorkoutTypePicker className="pb-2" />
+        <WorkoutTypePicker className="pb-2" templates={templates} />
       </BottomSheet>
     </div>
   );

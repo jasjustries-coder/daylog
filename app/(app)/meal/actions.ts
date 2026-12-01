@@ -2,7 +2,9 @@
 
 import { refresh } from "next/cache";
 import { getUserContext, type ServiceContext } from "@/lib/services/context";
+import * as foodSearch from "@/lib/services/food-search";
 import * as meals from "@/lib/services/meals";
+import * as metrics from "@/lib/services/metrics";
 import * as photos from "@/lib/services/photos";
 import type { Result } from "@/lib/services/result";
 
@@ -79,4 +81,33 @@ export async function purgePhotoAction(id: string) {
 }
 export async function sweepDeletedPhotosAction() {
   return run((ctx) => photos.sweepDeletedPhotos(ctx), false);
+}
+
+// ---------------------------------------------------------------- food search (FR-FOOD-5)
+
+/** My Foods then Open Food Facts. A read: no refresh. */
+export async function searchFoodsAction(query: string) {
+  const ctx = await getUserContext();
+  return foodSearch.searchFoods(ctx, query);
+}
+export async function addOffFoodAction(mealId: string, input: unknown) {
+  return run((ctx) => foodSearch.addOffFoodToMeal(ctx, mealId, input));
+}
+export async function saveOffFoodAction(input: unknown) {
+  return run(async (ctx) => {
+    const r = await foodSearch.saveOffFood(ctx, input);
+    return r.ok
+      ? { ok: true as const, data: { id: r.data.food.id, name: r.data.food.name, existed: r.data.existed } }
+      : r;
+  });
+}
+
+// ---------------------------------------------------------------- water (FR-FOOD-6)
+
+export async function addWaterAction(dayId: string, deltaMl: number) {
+  return run((ctx) => metrics.addWater(ctx, dayId, deltaMl));
+}
+/** Quick add: today's day is resolved on the server. */
+export async function addWaterTodayAction(deltaMl: number) {
+  return run((ctx) => metrics.addWaterToday(ctx, deltaMl));
 }

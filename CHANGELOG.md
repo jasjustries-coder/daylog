@@ -173,6 +173,49 @@
 - Other slices' SQL helpers that rely on `auth.uid()` (e.g. search, add water) will need the same treatment as
   `ensure_day_for` before their agent tools are registered.
 
+### Slice B — Gym and food extras (FR-GYM-5/6/7, FR-FOOD-5/6, FR-MOB-6)
+
+- FR-GYM-5: workout templates in Settings → Templates (name, ordered exercises with default sets and reps; edit
+  replaces the items; soft delete with undo); "Save as template" on `/workout/[id]`; "From a template" on the Today
+  gym sheet and `/workout/new`. A workout started from a template keeps `template_id` and shows each template
+  exercise with planned set rows pre-filled from the last workout that logged it (set 1 ← set 1 …); one tap logs a
+  planned row. Services: `lib/services/templates.ts`; pure helpers `lib/templates.ts`.
+- FR-GYM-6 / FR-MOB-6: rest timer pill above "Finish workout", started by logging a set; 90 s default, ±15 s,
+  remembered per device (`localStorage`); at zero `navigator.vibrate` (ignored on iOS) and a short Web Audio beep.
+- FR-GYM-7: personal records (heaviest weight, best Epley e1RM) computed from sets on read (`lib/prs.ts`,
+  `lib/services/records.ts`): "New PR" toast when a set breaks one, PR badge on the set, best weight / e1RM on each
+  exercise card, and a "Personal records" list in Settings → Exercises. `listPersonalRecords(ctx, { from, to })`
+  returns dated PR events for Insights; `addSet` now also returns `prs`.
+- FR-FOOD-5: "Search foods or barcode" on the meal screen: name search and a typed barcode lookup, My Foods first,
+  then Open Food Facts (`searchFoods(ctx, query)` in `lib/services/food-search.ts`, server-side only, User-Agent
+  `Daylog/1.0 (personal app)`, 8 s timeout, friendly errors). Results say "Per serving (…)" or "Per 100 g", can be
+  added to the meal or saved to My Foods (`source = 'openfoodfacts'`, `barcode`; an already saved barcode is
+  reused). `OFF_BASE_URL` overrides the API origin; e2e points it at `tests/e2e/off-fixture-server.mjs`. The CSP
+  is unchanged (the browser never calls Open Food Facts).
+- FR-FOOD-6: water row on Today's Food card (+250 ml, − 250 ml, optimistic with rollback toast, progress against
+  `profiles.water_target_ml`, already in Settings → Profile); quick add → Water logs 250 ml in two taps with Undo.
+  Migration `20261202000002_gym_food.sql`: `add_water(day_id, delta)` (atomic, never below 0, security invoker)
+  and two partial indexes (sets by exercise, foods by barcode).
+- Tests: unit tests for PRs, templates, Open Food Facts conversion (fixture JSON in `tests/fixtures/`), rest timer
+  and water; RLS test for `add_water`; Playwright `gym-extras.spec.ts` and `food-extras.spec.ts`.
+
+#### Assumptions
+
+- PRs need a baseline: the first workout of an exercise sets it without PR events; later a set is a PR when it
+  beats (not ties) every earlier set of that exercise, including earlier sets of the same workout. Only sets with a
+  weight > 0 and reps ≥ 1 count; planned and deleted workouts are ignored. Order is the workout's day, then when
+  the set was logged.
+- Starting from a template uses the strength type when the template has a strength exercise, else the type of its
+  first exercise. Planned rows: the template's set count (else last time's, else 3); last-used values win over the
+  template reps. Removing a template exercise from the workout screen hides it for that visit only.
+- "Save as template" stores each exercise's number of sets and its last reps.
+- The rest timer runs only on workouts in progress; ±15 s changes the current countdown and the remembered length
+  (15 s–10 min). "Rest over" stays 20 s.
+- Open Food Facts values are per serving when the product lists both kcal and protein per serving, else per 100 g
+  (kJ converted when kcal is missing). Items are added as quantity 1 of that amount. Name search uses
+  `/cgi/search.pl` (the v2 API has no full-text search).
+- Water is a single +250 ml step; the Today water row is not part of the day score.
+
 ## Phase 2 — Daily loop (in progress)
 
 Foundation slice:

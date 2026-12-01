@@ -6,15 +6,17 @@ import { Badge } from "@/components/ui/badge";
 import type { WorkoutType } from "@/lib/calories";
 import type { GymStatus } from "@/lib/schemas/workouts";
 import { getUserContext } from "@/lib/services/context";
+import { listTemplates } from "@/lib/services/templates";
 import { listWorkoutsForDay, type Workout } from "@/lib/services/workouts";
+import { templateOption } from "@/lib/templates";
 import { WORKOUT_TYPE_LABEL, workoutKcal, workoutMinutes } from "@/lib/workouts";
 import { Section } from "./section";
 import type { TodaySectionProps } from "./types";
 
-/** Gym attendance (FR-GYM-1), "Start workout" and today's workouts with duration and kcal (FR-GYM-2/8). */
+/** Gym attendance (FR-GYM-1), "Start workout" (from a template, FR-GYM-5) and today's workouts with duration and kcal (FR-GYM-2/8). */
 export async function GymCard({ day, profile }: TodaySectionProps) {
   const ctx = await getUserContext();
-  const workouts = await listWorkoutsForDay(ctx, day.id);
+  const [workouts, templates] = await Promise.all([listWorkoutsForDay(ctx, day.id), listTemplates(ctx)]);
   return (
     <Section title="Gym" id="gym">
       <div className="flex flex-col gap-3">
@@ -22,6 +24,7 @@ export async function GymCard({ day, profile }: TodaySectionProps) {
           dayId={day.id}
           status={(day.gym_status as GymStatus | null) ?? null}
           reason={day.gym_skip_reason}
+          templates={templates.map(templateOption)}
         />
         <PlannedWorkoutToday dayId={day.id} />
         {workouts.length > 0 && (

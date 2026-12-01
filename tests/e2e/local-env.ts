@@ -7,6 +7,9 @@ import { randomBytes } from "node:crypto";
  */
 export const E2E_PORT = Number(process.env.E2E_PORT ?? 3100);
 export const E2E_BASE_URL = `http://127.0.0.1:${E2E_PORT}`;
+/** Local stand-in for Open Food Facts (tests/e2e/off-fixture-server.mjs); the app never calls the real API in e2e. */
+export const OFF_FIXTURE_PORT = Number(process.env.OFF_FIXTURE_PORT ?? E2E_PORT + 1000);
+export const OFF_FIXTURE_URL = `http://127.0.0.1:${OFF_FIXTURE_PORT}`;
 export const E2E_OWNER_EMAIL = "e2e-owner@example.test";
 /** Fresh per run: global setup sets it on the local test owner and signs in within the same process. */
 export const E2E_OWNER_PASSWORD = randomBytes(18).toString("base64url");
@@ -39,5 +42,6 @@ export function appEnv(): Record<string, string> {
     NEXT_PUBLIC_APP_URL: E2E_BASE_URL,
     SUPABASE_PROJECT_REF: "local",
     SUPABASE_DB_URL: "",
+    OFF_BASE_URL: OFF_FIXTURE_URL,
   };
 }
