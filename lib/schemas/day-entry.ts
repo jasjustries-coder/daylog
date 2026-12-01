@@ -55,6 +55,8 @@ export const dayEditSchema = z.object({
   reflection_well: optionalText,
   reflection_bad: optionalText,
   reflection_change: optionalText,
+  verdict_worked: optionalText.optional(),
+  verdict_didnt: optionalText.optional(),
   metrics: dayMetricsSchema,
 });
 

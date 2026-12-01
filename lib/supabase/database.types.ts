@@ -567,7 +567,10 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "ensure_day":
+            "add_water":
+{ Args: { "p_day_id": string,"p_delta": number }; Returns: number
+                           },
+"ensure_day":
 { Args: { "p_date": string }; Returns: {
               "closed_at": string | null,
 "created_at": string,
@@ -597,8 +600,18 @@ isOneToOne: false
 "health_check":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"history_filter_days":
+{ Args: { "p_from"?: string,"p_gym"?: boolean,"p_mood_max"?: number,"p_mood_min"?: number,"p_tag"?: string,"p_to"?: string,"p_user_id": string }; Returns: {
+              "date": string,"day_id": string,"mood": number,"score": number
+            }[]
+                           },
 "recompute_day_score":
 { Args: { "p_day_id": string }; Returns: number
+                           },
+"search_history":
+{ Args: { "p_from"?: string,"p_gym"?: boolean,"p_limit"?: number,"p_mood_max"?: number,"p_mood_min"?: number,"p_query": string,"p_tag"?: string,"p_to"?: string,"p_user_id": string }; Returns: {
+              "date": string,"day_id": string,"entity_id": string,"kind": string,"meal_id": string,"rank": number,"snippet": string
+            }[]
                            }
           }
           Enums: {
