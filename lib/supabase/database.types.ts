@@ -570,8 +570,40 @@ isOneToOne: false
             "add_water":
 { Args: { "p_day_id": string,"p_delta": number }; Returns: number
                            },
+"agent_rate_hit":
+{ Args: { "p_limit"?: number,"p_token_id": string }; Returns: {
+              "allowed": boolean,"reset_at": string,"used": number
+            }[]
+                           },
 "ensure_day":
 { Args: { "p_date": string }; Returns: {
+              "closed_at": string | null,
+"created_at": string,
+"date": string,
+"deleted_at": string | null,
+"energy": number | null,
+"gym_skip_reason": string | null,
+"gym_status": string | null,
+"id": string,
+"mood": number | null,
+"reflection_bad": string | null,
+"reflection_change": string | null,
+"reflection_well": string | null,
+"score": number | null,
+"status": string,
+"updated_at": string | null,
+"user_id": string,
+"verdict_didnt": string | null,
+"verdict_worked": string | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "days"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"ensure_day_for":
+{ Args: { "p_date": string,"p_user_id": string }; Returns: {
               "closed_at": string | null,
 "created_at": string,
 "date": string,

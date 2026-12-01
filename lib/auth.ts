@@ -5,6 +5,14 @@ export function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some((p) => (p.endsWith("/") ? pathname.startsWith(p) : pathname === p));
 }
 
+/**
+ * Agent endpoints (REST /api/v1, MCP /api/mcp) authenticate with bearer tokens in the route handlers, so the
+ * cookie-session proxy lets them through untouched (no login redirect, no session refresh).
+ */
+export function isAgentApiPath(pathname: string): boolean {
+  return /^\/api\/(v1|mcp)(\/|$)/.test(pathname);
+}
+
 /** Second lock beside RLS: only OWNER_EMAIL may hold a session (PRD §2). */
 export function isOwnerEmail(email: string | null | undefined, ownerEmail: string | undefined): boolean {
   if (!email || !ownerEmail) return false;

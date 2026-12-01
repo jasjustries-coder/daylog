@@ -13,7 +13,8 @@ import { idSchema } from "@/lib/schemas/settings";
 import type { Tables } from "@/lib/supabase/database.types";
 import type { SetValues } from "@/lib/workouts";
 import type { ServiceContext } from "./context";
-import { getOrCreateToday, setDayStatusInProgress } from "./days";
+import { ensureLoggableDay, getOrCreateToday, setDayStatusInProgress, type Day } from "./days";
+import { ownsRow } from "./ownership";
 import { getProfile } from "./profile";
 import { dbFail, fail, fromZodError, ok, ServiceError, type Result } from "./result";
 
@@ -139,11 +140,25 @@ export async function setGymStatus(
 
 // ---------------------------------------------------------------- workouts
 
-/** Starts a workout now on today's day; marks the day "went" when no gym status was set yet. */
-export async function startWorkout(ctx: ServiceContext, input: unknown): Promise<Result<{ id: string }>> {
+/**
+ * Starts a workout now on today's day (or on an earlier `date`, for back-filling from the API); marks the day
+ * "went" when no gym status was set yet.
+ */
+export async function startWorkout(
+  ctx: ServiceContext,
+  input: unknown,
+  opts: { date?: string } = {},
+): Promise<Result<{ id: string }>> {
   const parsed = startWorkoutSchema.safeParse(input);
   if (!parsed.success) return fromZodError(parsed.error);
-  const { day } = await getOrCreateToday(ctx);
+  let day: Day;
+  if (opts.date) {
+    const resolved = await ensureLoggableDay(ctx, opts.date);
+    if (!resolved.ok) return resolved;
+    day = resolved.data;
+  } else {
+    day = (await getOrCreateToday(ctx)).day;
+  }
   const { data, error } = await ctx.db
     .from("workouts")
     .insert({ user_id: ctx.userId, day_id: day.id, type: parsed.data.type, started_at: new Date().toISOString() })
@@ -275,6 +290,7 @@ export async function addSet(ctx: ServiceContext, ref: unknown, input: unknown):
   const { workout_id, exercise_id } = refParsed.data;
   const workout = await loadWorkout(ctx, workout_id);
   if (!workout) return fail("That workout no longer exists.");
+  if (!(await ownsRow(ctx, "exercises", exercise_id))) return fail("Unknown exercise");
 
   const { data: last, error: lastError } = await ctx.db
     .from("workout_sets")

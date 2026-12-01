@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   Apple,
+  Bot,
   ChevronRight,
   CircleCheck,
   Dumbbell,
   Gauge,
   Hash,
+  KeyRound,
   LogOut,
   Repeat,
   Smartphone,
@@ -49,6 +51,18 @@ const LINKS: { href: string; label: string; description: string; icon: LucideIco
     icon: Gauge,
   },
   { href: "/settings/tags", label: "Tags", description: "Rename or delete tags", icon: Hash },
+  {
+    href: "/settings/agents",
+    label: "Agent access",
+    description: "Tokens for Claude Code, scripts and the API",
+    icon: KeyRound,
+  },
+  {
+    href: "/settings/agent-activity",
+    label: "Agent activity",
+    description: "What agents changed, with undo",
+    icon: Bot,
+  },
   {
     href: "/settings/install",
     label: "Install on iPhone",

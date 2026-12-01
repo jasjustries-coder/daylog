@@ -1,8 +1,8 @@
 import "server-only";
 
 import type { Tables } from "@/lib/supabase/database.types";
-import { isOwnPhotoPath, PHOTO_BUCKET, SIGNED_URL_SECONDS } from "@/lib/photos/paths";
-import { recordPhotoSchema } from "@/lib/schemas/meals";
+import { isOwnPhotoPath, PHOTO_BUCKET, photoPaths, SIGNED_URL_SECONDS } from "@/lib/photos/paths";
+import { photoUploadSchema, recordPhotoSchema } from "@/lib/schemas/meals";
 import { idSchema } from "@/lib/schemas/settings";
 import type { ServiceContext } from "./context";
 import { dbFail, fail, fromZodError, ok, ServiceError, type Result } from "./result";
@@ -63,6 +63,53 @@ export async function recordPhoto(
   const { error } = await ctx.db.from("photos").insert({ ...p, user_id: ctx.userId });
   if (error && error.code !== "23505") return dbFail(error, "Could not save the photo.");
   return ok({ id: p.id, discarded: false });
+}
+
+export type PhotoUpload = {
+  photo_id: string;
+  storage_path: string;
+  upload_url: string;
+  method: "PUT";
+  content_type: string;
+  expires_in_seconds: number;
+};
+
+/** Supabase signed upload URLs are valid for two hours; the photo row only shows once the file exists. */
+const SIGNED_UPLOAD_SECONDS = 2 * 60 * 60;
+
+/**
+ * Upload slot for an agent (FR-AGT-7): picks `{user_id}/{yyyy}/{mm}/{uuid}.webp`, signs a one-off upload URL and
+ * registers the photo row straight away (no thumbnail; the UI falls back to the full image). The caller PUTs the
+ * file bytes to `upload_url`. Until it does, the meal simply shows no picture.
+ */
+export async function createPhotoUpload(ctx: ServiceContext, input: unknown): Promise<Result<PhotoUpload>> {
+  const parsed = photoUploadSchema.safeParse(input);
+  if (!parsed.success) return fromZodError(parsed.error);
+  const { entity_type, entity_id, content_type } = parsed.data;
+  if (!(await entityExists(ctx, entity_type, entity_id))) return fail("That meal no longer exists.");
+  const id = crypto.randomUUID();
+  const takenAt = new Date();
+  const { storagePath } = photoPaths({ userId: ctx.userId, id, takenAt, mime: content_type });
+  const signed = await ctx.db.storage.from(PHOTO_BUCKET).createSignedUploadUrl(storagePath);
+  if (signed.error || !signed.data) return fail("Could not create an upload URL.");
+  const { error } = await ctx.db.from("photos").insert({
+    id,
+    user_id: ctx.userId,
+    entity_type,
+    entity_id,
+    storage_path: storagePath,
+    thumb_path: null,
+    taken_at: takenAt.toISOString(),
+  });
+  if (error) return dbFail(error, "Could not register the photo.");
+  return ok({
+    photo_id: id,
+    storage_path: storagePath,
+    upload_url: signed.data.signedUrl,
+    method: "PUT",
+    content_type,
+    expires_in_seconds: SIGNED_UPLOAD_SECONDS,
+  });
 }
 
 /** Live photos of some entities, oldest first. */

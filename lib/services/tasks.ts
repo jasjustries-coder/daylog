@@ -7,6 +7,7 @@ import { skipSchema, taskSchema } from "@/lib/schemas/daily";
 import { z } from "zod";
 import type { ServiceContext } from "./context";
 import { ensureDay, setDayStatusInProgress } from "./days";
+import { ownsRow } from "./ownership";
 import { dbFail, fail, fromZodError, ok, ServiceError, type Result } from "./result";
 
 /** Tasks (FR-PLAN-1/2, FR-TASK-1/2). Score updates come from the database triggers, never from here. */
@@ -25,6 +26,21 @@ export async function listTasks(ctx: ServiceContext, dayId: string): Promise<Tas
   return data ?? [];
 }
 
+/** One live task, or null. */
+export async function getTask(ctx: ServiceContext, id: unknown): Promise<Task | null> {
+  const parsed = idSchema.safeParse(id);
+  if (!parsed.success) return null;
+  const { data, error } = await ctx.db
+    .from("tasks")
+    .select("*")
+    .eq("id", parsed.data)
+    .eq("user_id", ctx.userId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (error) throw new ServiceError("Could not load the task", error.code);
+  return data;
+}
+
 /** Adds a task to a day the caller already resolved (today or tomorrow). */
 export async function createTask(
   ctx: ServiceContext,
@@ -34,6 +50,10 @@ export async function createTask(
 ): Promise<Result<Task>> {
   const parsed = taskSchema.safeParse(input);
   if (!parsed.success) return fromZodError(parsed.error);
+  if (!(await ownsRow(ctx, "days", dayId))) return fail("Unknown day");
+  if (parsed.data.category_id && !(await ownsRow(ctx, "categories", parsed.data.category_id))) {
+    return fail("Unknown category", { category_id: "Unknown category" });
+  }
   const { data, error } = await ctx.db
     .from("tasks")
     .insert({ ...parsed.data, day_id: dayId, user_id: ctx.userId, is_unplanned: opts.unplanned })
@@ -48,6 +68,9 @@ export async function updateTask(ctx: ServiceContext, id: unknown, input: unknow
   if (!idParsed.success) return fail("Unknown task");
   const parsed = taskSchema.safeParse(input);
   if (!parsed.success) return fromZodError(parsed.error);
+  if (parsed.data.category_id && !(await ownsRow(ctx, "categories", parsed.data.category_id))) {
+    return fail("Unknown category", { category_id: "Unknown category" });
+  }
   const { data, error } = await ctx.db
     .from("tasks")
     .update(parsed.data)

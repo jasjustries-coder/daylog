@@ -57,3 +57,11 @@ export const recordPhotoSchema = z.object({
   taken_at: z.iso.datetime({ offset: true }),
 });
 export type RecordPhotoInput = z.input<typeof recordPhotoSchema>;
+
+/** A signed upload slot for one photo of a meal (agents upload the file themselves, never as base64). */
+export const photoUploadSchema = z.object({
+  entity_type: z.literal("meal"),
+  entity_id: z.uuid(),
+  content_type: z.enum(["image/webp", "image/jpeg"]).default("image/webp"),
+});
+export type PhotoUploadInput = z.input<typeof photoUploadSchema>;
