@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils";
 /** Read-only Day view sections (FR-HIST-2). */
 export function DayViewSections({ detail }: { detail: DayDetail }) {
   return (
-    <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <div className="flex flex-col gap-4">
         <TasksSection tasks={detail.tasks} />
         <TimeSection detail={detail} />
