@@ -57,6 +57,29 @@ grant select (id, user_id, name, token_prefix, scope, expires_at, last_used_at, 
               created_at, updated_at, deleted_at) on public.api_tokens to authenticated;
 grant update (revoked_at, deleted_at) on public.api_tokens to authenticated;
 grant select, insert, update, delete on public.api_tokens to service_role;
+revoke delete on public.api_tokens from authenticated;
+
+-- Revoking or removing a token is one-way: nobody can clear revoked_at / deleted_at again.
+create or replace function private.api_tokens_one_way()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if old.revoked_at is not null and new.revoked_at is null then
+    raise exception 'A revoked token cannot be re-enabled' using errcode = '42501';
+  end if;
+  if old.deleted_at is not null and new.deleted_at is null then
+    raise exception 'A removed token cannot be restored' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists api_tokens_one_way on public.api_tokens;
+create trigger api_tokens_one_way
+  before update on public.api_tokens
+  for each row execute function private.api_tokens_one_way();
 
 -- ---------------------------------------------------------------- agent_audit_log: insert-only from the server
 revoke all on public.agent_audit_log from anon;

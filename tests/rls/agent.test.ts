@@ -93,6 +93,24 @@ describe("agent tables from the browser", () => {
     expect(sneaky.error).not.toBeNull();
   });
 
+  it("cannot re-enable a revoked token or hard-delete one", async () => {
+    const created = await admin
+      .from("api_tokens")
+      .insert({ user_id: owner.id, name: "one-way", scope: "read", token_hash: "one-way-hash", token_prefix: "dl_ow" })
+      .select("id")
+      .single();
+    const id = created.data!.id;
+    const revoke = await owner.client.from("api_tokens").update({ revoked_at: new Date().toISOString() }).eq("id", id);
+    expect(revoke.error).toBeNull();
+    const reenable = await owner.client.from("api_tokens").update({ revoked_at: null }).eq("id", id);
+    expect(reenable.error?.code).toBe("42501");
+    const hardDelete = await owner.client.from("api_tokens").delete().eq("id", id);
+    expect(hardDelete.error?.code).toBe("42501");
+    const still = await admin.from("api_tokens").select("revoked_at").eq("id", id).single();
+    expect(still.data?.revoked_at).not.toBeNull();
+    await admin.from("api_tokens").delete().eq("id", id);
+  });
+
   it("cannot write the audit log, only read its own rows", async () => {
     await admin.from("agent_audit_log").insert({ user_id: owner.id, token_id: writeTokenId, tool: "probe" });
     const insert = await owner.client.from("agent_audit_log").insert({ user_id: owner.id, tool: "fake" });

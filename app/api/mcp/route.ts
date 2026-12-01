@@ -8,6 +8,10 @@ import { handleMcpRequest } from "@/lib/agent/mcp";
 export async function POST(request: Request) {
   const prepared = await prepareAgentRequest(request, { readBody: true });
   if (!prepared.ok) return prepared.response;
+  // One JSON-RPC message per request, so every tool call counts against the per-token rate limit.
+  if (Array.isArray(prepared.body)) {
+    return errorResponse(400, "Batched JSON-RPC requests are not supported. Send one message per request.");
+  }
   const response = await handleMcpRequest(request, prepared.ctx, prepared.body);
   for (const [key, value] of Object.entries(prepared.headers)) response.headers.set(key, value);
   response.headers.set("Cache-Control", "no-store");

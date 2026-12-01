@@ -2,6 +2,15 @@
 
 ## Phase 3 — Full v1 (in progress)
 
+### Security review fixes (agent access)
+
+- `/api/mcp` accepts one JSON-RPC message per request (batches return 400), so every tool call counts against the
+  60-per-minute token limit.
+- Revoking or removing an agent token is one-way (database trigger); browser sessions can no longer hard-delete
+  tokens.
+- `getUserContext` also checks `OWNER_EMAIL`, beside `proxy.ts`, before any service call (including minting tokens).
+- Known gap: requests with an unknown token cost one database lookup each and are not rate-limited by IP.
+
 ### Slice D — Insights (FR-ANL-2, FR-ANL-3, FR-ANL-4, FR-ANL-5)
 
 - FR-ANL-2: `/insights` range picker (7 days, 30 days, 90 days, 1 year, custom) kept in the URL

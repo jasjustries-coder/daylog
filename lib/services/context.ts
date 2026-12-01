@@ -3,6 +3,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isOwnerEmail } from "@/lib/auth";
 import type { Database } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
 
@@ -19,5 +20,8 @@ export async function getUserContext(): Promise<ServiceContext> {
   const { data } = await db.auth.getClaims();
   const userId = data?.claims?.sub;
   if (!userId) redirect("/login");
+  // Second lock beside proxy.ts: only the owner gets a service context (it can mint agent tokens).
+  const email = typeof data.claims.email === "string" ? data.claims.email : null;
+  if (!isOwnerEmail(email, process.env.OWNER_EMAIL)) redirect("/login");
   return { db, userId };
 }
