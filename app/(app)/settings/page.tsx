@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   Apple,
+  Bot,
   ChevronRight,
   CircleCheck,
   Dumbbell,
+  KeyRound,
   LogOut,
   Smartphone,
   Tag,
@@ -33,6 +35,18 @@ const LINKS: { href: string; label: string; description: string; icon: LucideIco
   },
   { href: "/settings/foods", label: "My Foods", description: "Foods and meals you log often", icon: Apple },
   { href: "/settings/habits", label: "Habits", description: "Daily habits to check off", icon: CircleCheck },
+  {
+    href: "/settings/agents",
+    label: "Agent access",
+    description: "Tokens for Claude Code, scripts and the API",
+    icon: KeyRound,
+  },
+  {
+    href: "/settings/agent-activity",
+    label: "Agent activity",
+    description: "What agents changed, with undo",
+    icon: Bot,
+  },
   {
     href: "/settings/install",
     label: "Install on iPhone",
