@@ -148,6 +148,16 @@ test("agent tools: search, get_insights, set_tracker_value with undo (FR-AGT-2/3
   expect(found.ok).toBe(true);
   expect(found.data.hits).toEqual([expect.objectContaining({ kind: "task", snippet: expect.stringContaining("**") })]);
 
+  // search_foods over REST: Open Food Facts results (local fixture server) with basis and units (FR-FOOD-5).
+  const foods = await (await rest(token, "search_foods", { query: word })).json();
+  expect(foods).toMatchObject({ ok: true, data: { query: word, barcode: false, off_error: null } });
+  expect(foods.data.results).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ source: "openfoodfacts", name: `${word} Rolled Oats (Daylog Mills)`, basis: "100g" }),
+      expect.objectContaining({ source: "openfoodfacts", basis: "serving", barcode: expect.stringMatching(/^\d+$/) }),
+    ]),
+  );
+
   // list_trackers tells the date; get_insights over MCP for that day.
   const listed = await (await rest(token, "list_trackers", {})).json();
   const date = listed.data.date as string;

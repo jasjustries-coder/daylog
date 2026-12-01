@@ -14,6 +14,7 @@ import { logMeal, saveFood, updateMealTool } from "./meals";
 import { getPhotoUploadUrl } from "./photo-upload";
 import { planDay } from "./plan-day";
 import { searchTool } from "./search";
+import { searchFoodsTool } from "./search-foods";
 import { listTrackersTool, setTrackerValueTool } from "./trackers";
 import { startTimerTool, stopTimerTool } from "./timer";
 import { updateTaskTool } from "./update-task";
@@ -23,12 +24,12 @@ import { writeReflection } from "./write-reflection";
 /**
  * Every registered tool. MCP (`tools/list`, `tools/call`), REST (`POST /api/v1/<name>`) and the OpenAPI spec are all
  * generated from this list, so adding a tool is one file plus one line here.
- * Not registered yet (TODO stub in this folder): search_foods.
  */
 export const TOOLS: readonly AgentTool[] = [
   getDay,
   listDays,
   searchTool,
+  searchFoodsTool,
   getInsightsTool,
   listTrackersTool,
   planDay,
