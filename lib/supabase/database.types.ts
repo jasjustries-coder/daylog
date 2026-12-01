@@ -567,7 +567,10 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "ensure_day":
+            "add_water":
+{ Args: { "p_day_id": string,"p_delta": number }; Returns: number
+                           },
+"ensure_day":
 { Args: { "p_date": string }; Returns: {
               "closed_at": string | null,
 "created_at": string,

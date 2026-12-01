@@ -3,11 +3,35 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
+import { toast } from "sonner";
+import { addWaterTodayAction } from "@/app/(app)/meal/actions";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { MealCameraLabel } from "@/components/food/meal-capture";
 import { cn } from "@/lib/utils";
+import { WATER_STEP_ML } from "@/lib/water";
 import { QUICK_ADD_ACTIONS } from "./actions";
+
+/** Quick-add Water (FR-FOOD-6): logs 250 ml on today's day, with Undo. */
+async function addWater() {
+  const result = await addWaterTodayAction(WATER_STEP_ML);
+  if (!result.ok) {
+    toast.error(result.error);
+    return;
+  }
+  const { water_ml, target_ml } = result.data;
+  toast.success(`Added ${WATER_STEP_ML} ml water`, {
+    description: `${water_ml}${target_ml ? ` / ${target_ml}` : ""} ml today`,
+    duration: 5000,
+    action: {
+      label: "Undo",
+      onClick: async () => {
+        const undone = await addWaterTodayAction(-WATER_STEP_ML);
+        if (!undone.ok) toast.error(undone.error);
+      },
+    },
+  });
+}
 
 const ROW =
   "flex min-h-14 items-center gap-4 rounded-xl px-3 py-2 hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none";
@@ -59,6 +83,18 @@ export function QuickAddSheet() {
                     <MealCameraLabel data-quick-add={id} className={ROW} onPicked={() => setOpen(false)}>
                       {content}
                     </MealCameraLabel>
+                  ) : id === "water" && ready ? (
+                    <button
+                      type="button"
+                      data-quick-add={id}
+                      className={cn(ROW, "w-full text-left")}
+                      onClick={() => {
+                        setOpen(false);
+                        void addWater();
+                      }}
+                    >
+                      {content}
+                    </button>
                   ) : (
                     <Link href={href} onClick={() => setOpen(false)} data-quick-add={id} className={ROW}>
                       {content}

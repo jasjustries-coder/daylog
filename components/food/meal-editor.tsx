@@ -3,7 +3,7 @@
 import { startTransition, useOptimistic, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookmarkPlus, ChevronLeft, Plus, Search, Trash2 } from "lucide-react";
+import { BookmarkPlus, ChevronLeft, Plus, ScanBarcode, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   addFoodAction,
@@ -31,6 +31,7 @@ import type { Food } from "@/lib/services/libraries";
 import type { Meal, MealItem } from "@/lib/services/meals";
 import type { SignedPhoto } from "@/lib/services/photos";
 import { BottomSheet } from "./bottom-sheet";
+import { FoodSearch } from "./food-search";
 import { FoodPicker, ItemForm, ItemRow, type ItemChange } from "./meal-items";
 import { MealPhotos } from "./meal-photos";
 import { deleteWithUndo } from "./undo";
@@ -61,7 +62,7 @@ export function MealEditor({
     const exists = state.some((i) => i.id === change.item.id);
     return exists ? state.map((i) => (i.id === change.item.id ? change.item : i)) : [...state, change.item];
   });
-  const [sheet, setSheet] = useState<null | "foods" | "custom" | "combo" | { edit: MealItem }>(null);
+  const [sheet, setSheet] = useState<null | "foods" | "search" | "custom" | "combo" | { edit: MealItem }>(null);
   const totals = sumNutrition(optimistic);
   const type = meal.type as MealType;
   const backHref = "/";
@@ -172,6 +173,9 @@ export function MealEditor({
           <Button variant="outline" className="h-11 gap-2" onClick={() => setSheet("custom")}>
             <Plus aria-hidden /> Custom item
           </Button>
+          <Button variant="outline" className="col-span-2 h-11 gap-2" onClick={() => setSheet("search")}>
+            <ScanBarcode aria-hidden /> Search foods or barcode
+          </Button>
         </div>
       </section>
 
@@ -198,6 +202,14 @@ export function MealEditor({
         description="One tap adds a copy. Scale it on the item."
       >
         <FoodPicker foods={foods} onPick={addFood} />
+      </BottomSheet>
+      <BottomSheet
+        open={sheet === "search"}
+        onOpenChange={(o) => !o && setSheet(null)}
+        title="Search foods"
+        description="My Foods first, then Open Food Facts."
+      >
+        <FoodSearch mealId={meal.id} onAdded={() => setSheet(null)} />
       </BottomSheet>
       <BottomSheet open={sheet === "custom"} onOpenChange={(o) => !o && setSheet(null)} title="Custom item">
         <ItemForm mealId={meal.id} item={null} applyChange={applyChange} onDone={() => setSheet(null)} />

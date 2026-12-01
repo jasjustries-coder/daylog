@@ -3,9 +3,11 @@ import { Camera, Utensils } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { AddMealButtons } from "@/components/food/add-meal-buttons";
 import { PendingPhotosBadge } from "@/components/food/photo-queue";
+import { WaterRow } from "@/components/food/water-row";
 import { MEAL_TYPE_LABEL } from "@/lib/meals";
 import { getUserContext } from "@/lib/services/context";
 import { listMealsForDay } from "@/lib/services/meals";
+import { getDayMetrics } from "@/lib/services/metrics";
 import { Section } from "./section";
 import type { TodaySectionProps } from "./types";
 
@@ -48,10 +50,13 @@ function Progress({
   );
 }
 
-/** Today's meals with thumbnails, and kcal / protein against targets, burned and net (FR-FOOD-1, FR-FOOD-7). */
+/** Today's meals with thumbnails, kcal / protein against targets, burned and net, and water (FR-FOOD-1/6/7). */
 export async function MealsStrip({ day, summary, profile }: TodaySectionProps) {
   const ctx = await getUserContext();
-  const meals = await listMealsForDay(ctx, day.id, profile.timezone);
+  const [meals, metrics] = await Promise.all([
+    listMealsForDay(ctx, day.id, profile.timezone),
+    getDayMetrics(ctx, day.id),
+  ]);
   const kcalIn = Number(summary?.kcal_in ?? 0);
   const protein = Number(summary?.protein_g ?? 0);
   const burned = Number(summary?.kcal_burned ?? 0);
@@ -76,6 +81,7 @@ export async function MealsStrip({ day, summary, profile }: TodaySectionProps) {
             </dd>
           </div>
         </dl>
+        <WaterRow dayId={day.id} ml={metrics?.water_ml ?? 0} targetMl={profile.water_target_ml} />
 
         {meals.length === 0 ? (
           <EmptyState

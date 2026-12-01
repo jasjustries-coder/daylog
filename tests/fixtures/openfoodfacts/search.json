@@ -1,0 +1,57 @@
+{
+  "count": 5,
+  "page": 1,
+  "page_count": 5,
+  "page_size": 20,
+  "products": [
+    {
+      "code": "2000000000015",
+      "product_name": "Rolled Oats",
+      "brands": "Daylog Mills,Other Brand",
+      "quantity": "1 kg",
+      "nutriments": {
+        "energy-kcal_100g": 379,
+        "energy_100g": 1586,
+        "proteins_100g": 13.2,
+        "carbohydrates_100g": 67.7,
+        "fat_100g": 6.52
+      }
+    },
+    {
+      "code": "2000000000022",
+      "product_name": "Oat Protein Bar",
+      "brands": "Fixture Co",
+      "serving_size": "60 g",
+      "nutriments": {
+        "energy-kcal_100g": 366.7,
+        "energy-kcal_serving": 220,
+        "proteins_100g": 33.3,
+        "proteins_serving": 20,
+        "carbohydrates_100g": 36.7,
+        "carbohydrates_serving": 22,
+        "fat_100g": 11.7,
+        "fat_serving": "7"
+      }
+    },
+    {
+      "code": "2000000000039",
+      "product_name": "Oat Drink",
+      "brands": "",
+      "nutriments": {
+        "energy-kj_100g": 180,
+        "proteins_100g": "0,5",
+        "carbohydrates_100g": 6.6
+      }
+    },
+    {
+      "code": "2000000000046",
+      "brands": "No Name Co",
+      "nutriments": { "energy-kcal_100g": 100, "proteins_100g": 1 }
+    },
+    {
+      "code": "2000000000053",
+      "product_name": "Oat Flakes Without Protein Data",
+      "nutriments": { "energy-kcal_100g": 360 }
+    }
+  ]
+}

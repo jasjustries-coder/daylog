@@ -1,5 +1,12 @@
 import { defineConfig, devices } from "@playwright/test";
-import { appEnv, E2E_BASE_URL, E2E_PORT, STORAGE_STATE } from "./tests/e2e/local-env";
+import {
+  appEnv,
+  E2E_BASE_URL,
+  E2E_PORT,
+  OFF_FIXTURE_PORT,
+  OFF_FIXTURE_URL,
+  STORAGE_STATE,
+} from "./tests/e2e/local-env";
 
 const env = appEnv();
 const signedIn = { storageState: STORAGE_STATE };
@@ -39,13 +46,24 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 }, ...signedIn },
     },
   ],
-  webServer: {
-    command: `pnpm build && pnpm start -p ${E2E_PORT} -H 127.0.0.1`,
-    url: `${E2E_BASE_URL}/api/health`,
-    env,
-    timeout: 300_000,
-    reuseExistingServer: !process.env.CI,
-    stdout: "ignore",
-    stderr: "pipe",
-  },
+  webServer: [
+    {
+      command: `pnpm build && pnpm start -p ${E2E_PORT} -H 127.0.0.1`,
+      url: `${E2E_BASE_URL}/api/health`,
+      env,
+      timeout: 300_000,
+      reuseExistingServer: !process.env.CI,
+      stdout: "ignore",
+      stderr: "pipe",
+    },
+    {
+      // Open Food Facts stand-in: the app's server-side calls go here (OFF_BASE_URL), never to the internet.
+      command: "node tests/e2e/off-fixture-server.mjs",
+      url: `${OFF_FIXTURE_URL}/health`,
+      env: { OFF_FIXTURE_PORT: String(OFF_FIXTURE_PORT) },
+      reuseExistingServer: !process.env.CI,
+      stdout: "ignore",
+      stderr: "pipe",
+    },
+  ],
 });
