@@ -5,6 +5,8 @@ import {
   ChevronRight,
   CircleCheck,
   Dumbbell,
+  Gauge,
+  Hash,
   LogOut,
   Smartphone,
   Tag,
@@ -33,6 +35,13 @@ const LINKS: { href: string; label: string; description: string; icon: LucideIco
   },
   { href: "/settings/foods", label: "My Foods", description: "Foods and meals you log often", icon: Apple },
   { href: "/settings/habits", label: "Habits", description: "Daily habits to check off", icon: CircleCheck },
+  {
+    href: "/settings/trackers",
+    label: "Trackers",
+    description: "Anything else to log per day: numbers, yes/no, 1–5",
+    icon: Gauge,
+  },
+  { href: "/settings/tags", label: "Tags", description: "Rename or delete tags", icon: Hash },
   {
     href: "/settings/install",
     label: "Install on iPhone",
