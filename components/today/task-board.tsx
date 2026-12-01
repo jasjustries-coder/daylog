@@ -15,8 +15,10 @@ import {
   updateTask,
 } from "@/app/(app)/_actions/daily";
 import { EmptyState } from "@/components/empty-state";
+import { PlanVsActualSummary } from "@/components/plan/plan-vs-actual";
 import { Field, TextInput } from "@/components/settings/field";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { planVsActual } from "@/lib/plan-actual";
 import type { Note } from "@/lib/services/journal";
 import type { Task } from "@/lib/services/tasks";
 import type { TimeEntry } from "@/lib/services/time-entries";
@@ -368,6 +370,7 @@ export function TaskBoard({
                 {running === detail.id ? "Stop" : "Timer"}
               </Button>
             </div>
+            <PlanVsActualSummary value={planVsActual(detail, entries, timeZone)} />
             <TimeEntries
               dayId={detail.day_id}
               entries={entries}

@@ -11,6 +11,7 @@ import {
   Utensils,
 } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
+import { PlanVsActualSummary } from "@/components/plan/plan-vs-actual";
 import { MetricsSummary } from "@/components/today/metrics-card";
 import { Section } from "@/components/today/section";
 import { Badge } from "@/components/ui/badge";
@@ -85,6 +86,7 @@ function TaskRow({ task }: { task: DayTask }) {
             {task.skipReason ? `Reason: ${task.skipReason}` : "No reason given"}
           </span>
         )}
+        <PlanVsActualSummary value={task.planVsActual} className="max-w-xs" />
       </div>
     </li>
   );
