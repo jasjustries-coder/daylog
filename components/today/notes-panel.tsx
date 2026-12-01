@@ -3,7 +3,7 @@
 import { startTransition, useOptimistic, useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { addNote, deleteNote, restoreNote, updateNote } from "@/app/(app)/_actions/daily";
+import { addNote, deleteNote, restoreNote, updateNote } from "@/components/offline/actions";
 import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";

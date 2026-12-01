@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ClipboardList, X } from "lucide-react";
-import { createTemplate, deleteTemplate, restoreTemplate, updateTemplate } from "@/app/(app)/settings/actions";
+import { createTemplate, deleteTemplate, restoreTemplate, updateTemplate } from "@/components/offline/actions";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { templateSchema } from "@/lib/schemas/templates";

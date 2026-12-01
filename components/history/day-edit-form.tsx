@@ -8,7 +8,7 @@ import { Field, NativeSelect } from "@/components/settings/field";
 import { fromMetricsDraft, MetricsFields, toMetricsDraft } from "@/components/today/metrics-fields";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { saveDayEntry } from "@/app/(app)/history/actions";
+import { saveDayEntry } from "@/components/offline/actions";
 import { dayEditSchema } from "@/lib/schemas/day-entry";
 import { cn } from "@/lib/utils";
 

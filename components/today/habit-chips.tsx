@@ -1,13 +1,14 @@
 "use client";
 
-import { startTransition, useOptimistic, useState } from "react";
+import { startTransition, useMemo, useOptimistic, useState } from "react";
 import { Check } from "lucide-react";
 import { toast } from "sonner";
-import { setHabitValue } from "@/app/(app)/_actions/journal";
-import { toggleHabit } from "@/app/(app)/history/actions";
+import { setHabitValue, toggleHabit } from "@/components/offline/actions";
+import { usePendingOps } from "@/components/offline/sync";
 import { Field, NumberInput } from "@/components/settings/field";
 import { Button } from "@/components/ui/button";
 import { formatHabitProgress, habitDoneFor } from "@/lib/habits";
+import { overlayHabits } from "@/lib/offline-overlay";
 import type { HabitCheck } from "@/lib/services/habit-logs";
 import { cn } from "@/lib/utils";
 import { FormSheet } from "./form-sheet";
@@ -20,7 +21,9 @@ type Change = { id: string; done: boolean; value?: number | null };
  * with a toast if the save fails.
  */
 export function HabitChips({ dayId, habits }: { dayId: string; habits: HabitCheck[] }) {
-  const [optimistic, apply] = useOptimistic(habits, (state, change: Change) =>
+  const ops = usePendingOps();
+  const shown = useMemo(() => overlayHabits(habits, ops, dayId), [habits, ops, dayId]);
+  const [optimistic, apply] = useOptimistic(shown, (state, change: Change) =>
     state.map((h) =>
       h.id === change.id ? { ...h, done: change.done, value: change.value === undefined ? h.value : change.value } : h,
     ),

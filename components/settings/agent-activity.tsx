@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { undoAgentActivity } from "@/app/(app)/settings/agent-actions";
+import { undoAgentActivity } from "@/components/offline/actions";
 
 export type ActivityRow = {
   id: string;

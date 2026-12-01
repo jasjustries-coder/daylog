@@ -14,13 +14,15 @@ import {
   restoreWorkout,
   saveWorkoutAsTemplate,
   updateSet,
-} from "@/app/(app)/workout/actions";
+} from "@/components/offline/actions";
 import { EmptyState } from "@/components/empty-state";
+import { usePendingOps } from "@/components/offline/sync";
 import { Field, TextInput } from "@/components/settings/field";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { WorkoutType } from "@/lib/calories";
+import { overlaySets, pendingIds } from "@/lib/offline-overlay";
 import { PR_KIND_LABEL, type ExerciseRecord, type PrKind } from "@/lib/prs";
 import { setSchema } from "@/lib/schemas/workouts";
 import type { TemplatePlan } from "@/lib/services/templates";
@@ -87,13 +89,25 @@ export function WorkoutLogger({
   records?: Record<string, ExerciseRecord>;
 }) {
   const router = useRouter();
-  const [optimisticSets, apply] = useOptimistic(sets, (state: UiSet[], change: Change) => {
+  const [created, setCreated] = useState<SetExercise[]>([]);
+  // Sets logged or edited offline stay visible until they sync.
+  const ops = usePendingOps();
+  const shownSets = useMemo(() => {
+    const exercises = new Map([...library, ...created].map((x) => [x.id, x]));
+    return overlaySets(sets, ops, workout.id, (values, exerciseId, setNo, op) => {
+      const exercise = exercises.get(exerciseId);
+      return exercise
+        ? ({ ...(values as SetValues), id: op.id, exercise_id: exerciseId, set_no: setNo, exercise } as UiSet)
+        : null;
+    });
+  }, [sets, ops, workout.id, library, created]);
+  const waiting = useMemo(() => pendingIds(ops), [ops]);
+  const [optimisticSets, apply] = useOptimistic(shownSets, (state: UiSet[], change: Change) => {
     if (change.type === "remove") return state.filter((s) => s.id !== change.id);
     if (change.type === "update") return state.map((s) => (s.id === change.set.id ? change.set : s));
     return [...state, change.set];
   });
   const [pendingExercises, setPendingExercises] = useState<PendingExercise[]>([]);
-  const [created, setCreated] = useState<SetExercise[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [editing, setEditing] = useState<UiSet | null>(null);
@@ -158,7 +172,7 @@ export function WorkoutLogger({
         toast.error(result.error);
         return;
       }
-      if (result.data.prs.length > 0) {
+      if (!result.queued && result.data.prs.length > 0) {
         toast.success(`New PR: ${exercise.name}`, {
           description: result.data.prs
             .map((k) =>
@@ -242,6 +256,7 @@ export function WorkoutLogger({
                 planned={card.planned}
                 record={records[card.exercise.id] ?? null}
                 prsBySet={prsBySet}
+                waiting={waiting}
                 onLog={logSet}
                 onEdit={setEditing}
                 onRemove={
@@ -395,6 +410,7 @@ function ExerciseCard({
   planned,
   record,
   prsBySet,
+  waiting,
   onLog,
   onEdit,
   onRemove,
@@ -405,6 +421,8 @@ function ExerciseCard({
   planned: SetValues[] | null;
   record: ExerciseRecord | null;
   prsBySet: Record<string, PrKind[]>;
+  /** Ids of sets with a change queued offline. */
+  waiting: ReadonlySet<string>;
   onLog: (exercise: SetExercise, values: SetValues, setNo: number) => void;
   onEdit: (set: UiSet) => void;
   onRemove?: () => void;
@@ -470,6 +488,11 @@ function ExerciseCard({
                   <span className="min-w-0 flex-1 truncate tabular-nums" data-testid="set-summary">
                     {describeSet(kind, s)}
                   </span>
+                  {waiting.has(s.id) && (
+                    <span className="shrink-0 text-xs text-primary" data-testid="waiting-to-sync">
+                      Waiting to sync
+                    </span>
+                  )}
                   {prsBySet[s.id] && (
                     <Badge data-testid="pr-badge" title={prsBySet[s.id]!.map((k) => PR_KIND_LABEL[k]).join(", ")}>
                       <Trophy aria-hidden /> PR

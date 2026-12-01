@@ -3,8 +3,7 @@
 import { startTransition, useOptimistic, useRef, useState, useSyncExternalStore, type PointerEvent } from "react";
 import { CalendarClock } from "lucide-react";
 import { toast } from "sonner";
-import { updateTask } from "@/app/(app)/_actions/daily";
-import { rescheduleTask } from "@/app/(app)/plan/actions";
+import { rescheduleTask, updateTask } from "@/components/offline/actions";
 import { EmptyState } from "@/components/empty-state";
 import { FormSheet } from "@/components/today/form-sheet";
 import { TaskForm, type CategoryOption } from "@/components/today/task-form";

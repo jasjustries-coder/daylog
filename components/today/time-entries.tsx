@@ -3,7 +3,7 @@
 import { startTransition, useOptimistic, useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { addTimeEntry, deleteTimeEntry, restoreTimeEntry, updateTimeEntry } from "@/app/(app)/_actions/daily";
+import { addTimeEntry, deleteTimeEntry, restoreTimeEntry, updateTimeEntry } from "@/components/offline/actions";
 import { Field, NativeSelect, NumberInput } from "@/components/settings/field";
 import { Button } from "@/components/ui/button";
 import type { TimeEntry } from "@/lib/services/time-entries";

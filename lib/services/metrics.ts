@@ -4,7 +4,7 @@ import { z } from "zod";
 import { dayMetricsSchema } from "@/lib/schemas/day-entry";
 import type { Tables } from "@/lib/supabase/database.types";
 import type { ServiceContext } from "./context";
-import { getOrCreateToday, setDayStatusInProgress } from "./days";
+import { dayOfInstant, setDayStatusInProgress } from "./days";
 import { dbFail, fail, fromZodError, ok, ServiceError, type Result } from "./result";
 import { uuidSchema } from "@/lib/schemas/day-entry";
 
@@ -56,8 +56,9 @@ export async function addWater(
 export async function addWaterToday(
   ctx: ServiceContext,
   deltaMl: unknown,
+  opts: { at?: Date } = {},
 ): Promise<Result<{ day_id: string; water_ml: number; target_ml: number | null }>> {
-  const { day, profile } = await getOrCreateToday(ctx);
+  const { day, profile } = await dayOfInstant(ctx, opts.at);
   const result = await addWater(ctx, day.id, deltaMl);
   return result.ok ? ok({ ...result.data, target_ml: profile.water_target_ml }) : result;
 }

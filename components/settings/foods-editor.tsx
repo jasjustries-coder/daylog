@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { createFood, deleteFood, restoreFood, updateFood } from "@/app/(app)/settings/actions";
+import { createFood, deleteFood, restoreFood, updateFood } from "@/components/offline/actions";
 import { foodSchema } from "@/lib/schemas/settings";
 import type { Food } from "@/lib/services/libraries";
 import { Field, NumberInput, TextInput, numberToString, toNumberOrNull } from "./field";

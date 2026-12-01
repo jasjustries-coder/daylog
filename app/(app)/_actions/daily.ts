@@ -10,6 +10,7 @@ import { getProfile } from "@/lib/services/profile";
 import type { Result } from "@/lib/services/result";
 import * as tasks from "@/lib/services/tasks";
 import * as time from "@/lib/services/time-entries";
+import { runLogged } from "./logged";
 
 /**
  * Server actions for the daily loop (Today tasks and timer, Plan tomorrow, Reflect). Thin wrappers over
@@ -22,16 +23,18 @@ async function run<T>(fn: (ctx: ServiceContext) => Promise<Result<T>>): Promise<
   return result;
 }
 
-async function dayIdFor(ctx: ServiceContext, offset: 0 | 1): Promise<string> {
+async function dayIdFor(ctx: ServiceContext, offset: 0 | 1, at?: Date): Promise<string> {
   const profile = await getProfile(ctx);
-  return (await ensureDay(ctx, addDays(todayFor(profile), offset))).id;
+  return (await ensureDay(ctx, addDays(todayFor(profile, at), offset))).id;
 }
 
 // ---------------------------------------------------------------- tasks (FR-TASK-1/2, FR-PLAN-1/2)
 
-/** A task added on Today during the day (FR-TASK-2). */
-export async function addTodayTask(input: unknown, unplanned: boolean) {
-  return run(async (ctx) => tasks.createTask(ctx, await dayIdFor(ctx, 0), input, { unplanned: unplanned !== false }));
+/** A task added on Today during the day (FR-TASK-2). Queued offline: lands on the day it was added. */
+export async function addTodayTask(input: unknown, unplanned: boolean, meta?: unknown) {
+  return runLogged("task.add", meta, async (ctx, op) =>
+    tasks.createTask(ctx, await dayIdFor(ctx, 0, op.at), input, { unplanned: unplanned !== false, id: op.id }),
+  );
 }
 
 /** A task planned for tomorrow (FR-PLAN-1). */
@@ -43,8 +46,8 @@ export async function updateTask(id: string, input: unknown) {
   return run((ctx) => tasks.updateTask(ctx, id, input));
 }
 
-export async function setTaskStatus(id: string, status: string, reason?: string | null) {
-  return run((ctx) => tasks.setTaskStatus(ctx, id, status, reason));
+export async function setTaskStatus(id: string, status: string, reason?: string | null, meta?: unknown) {
+  return runLogged("task.status", meta, (ctx, op) => tasks.setTaskStatus(ctx, id, status, reason, { at: op.at }));
 }
 
 export async function deleteTask(id: string) {
@@ -65,12 +68,12 @@ export async function carryOverToTomorrow(taskIds: string[]) {
 
 // ---------------------------------------------------------------- timer and time entries (FR-TASK-3/4)
 
-export async function startTimer(taskId: string) {
-  return run((ctx) => time.startTimer(ctx, taskId));
+export async function startTimer(taskId: string, meta?: unknown) {
+  return runLogged("timer.start", meta, (ctx, op) => time.startTimer(ctx, taskId, { at: op.at, id: op.id }));
 }
 
-export async function stopTimer() {
-  return run((ctx) => time.stopTimer(ctx));
+export async function stopTimer(meta?: unknown) {
+  return runLogged("timer.stop", meta, (ctx, op) => time.stopTimer(ctx, { at: op.at }));
 }
 
 export async function addTimeEntry(dayId: string, input: unknown) {
@@ -95,8 +98,8 @@ export async function saveReflection(dayId: string, input: unknown) {
   return run((ctx) => journal.saveReflection(ctx, dayId, input));
 }
 
-export async function setMoodEnergy(dayId: string, input: unknown) {
-  return run((ctx) => journal.setMoodEnergy(ctx, dayId, input));
+export async function setMoodEnergy(dayId: string, input: unknown, meta?: unknown) {
+  return runLogged("mood", meta, (ctx) => journal.setMoodEnergy(ctx, dayId, input));
 }
 
 /** Close day (FR-DAY-3). With an empty reflection it goes straight to /reflect (server redirect, no race with refresh). */

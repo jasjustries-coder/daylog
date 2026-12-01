@@ -3,7 +3,7 @@
 import { startTransition, useOptimistic, useState } from "react";
 import { CalendarPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { addTomorrowTask, deleteTask, restoreTask, updateTask } from "@/app/(app)/_actions/daily";
+import { addTomorrowTask, deleteTask, restoreTask, updateTask } from "@/components/offline/actions";
 import { EmptyState } from "@/components/empty-state";
 import { FormSheet } from "@/components/today/form-sheet";
 import { TaskForm, type CategoryOption } from "@/components/today/task-form";

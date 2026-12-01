@@ -15,7 +15,7 @@ import { comboNameSchema, createMealSchema, mealItemSchema, scaleSchema, updateM
 import { idSchema } from "@/lib/schemas/settings";
 import type { Tables } from "@/lib/supabase/database.types";
 import type { ServiceContext } from "./context";
-import { ensureLoggableDay, getOrCreateToday, setDayStatusInProgress, type Day } from "./days";
+import { dayOfInstant, ensureLoggableDay, setDayStatusInProgress, type Day } from "./days";
 import type { Food } from "./libraries";
 import { listPhotos, purgeEntityPhotos, signPhotos, type SignedPhoto } from "./photos";
 import { getProfile, type Profile } from "./profile";
@@ -156,7 +156,7 @@ export async function getMealDetail(ctx: ServiceContext, id: unknown): Promise<M
 export async function createMeal(
   ctx: ServiceContext,
   input: unknown,
-  opts: { date?: string } = {},
+  opts: { date?: string; id?: string; at?: Date } = {},
 ): Promise<Result<Meal>> {
   const parsed = createMealSchema.safeParse(input ?? {});
   if (!parsed.success) return fromZodError(parsed.error);
@@ -168,13 +168,19 @@ export async function createMeal(
     day = resolved.data;
     profile = await getProfile(ctx);
   } else {
-    ({ day, profile } = await getOrCreateToday(ctx));
+    ({ day, profile } = await dayOfInstant(ctx, opts.at));
   }
-  const now = new Date();
+  const now = opts.at ?? new Date();
   const type = parsed.data.type ?? mealTypeForHour(wallClock(now, profile.timezone).hour, profile.day_start_hour);
   const { data, error } = await ctx.db
     .from("meals")
-    .insert({ user_id: ctx.userId, day_id: day.id, type, eaten_at: now.toISOString() })
+    .insert({
+      ...(opts.id ? { id: opts.id } : {}),
+      user_id: ctx.userId,
+      day_id: day.id,
+      type,
+      eaten_at: now.toISOString(),
+    })
     .select("*")
     .single();
   if (error || !data) return dbFail(error, "Could not create the meal.");
@@ -242,20 +248,25 @@ export async function purgeDeletedMeal(ctx: ServiceContext, id: unknown): Promis
 
 // ---------------------------------------------------------------------------------------------- items
 
-export async function addItem(ctx: ServiceContext, mealId: unknown, input: unknown): Promise<Result<MealItem>> {
+export async function addItem(
+  ctx: ServiceContext,
+  mealId: unknown,
+  input: unknown,
+  opts: { id?: string } = {},
+): Promise<Result<MealItem>> {
   const id = parseId(mealId);
   if (!id) return fail("Unknown meal");
   const parsed = mealItemSchema.safeParse(input);
   if (!parsed.success) return fromZodError(parsed.error);
   const meal = await liveMeal(ctx, id);
   if (!meal) return fail("That meal no longer exists.");
-  return insertItem(ctx, meal, { ...parsed.data, food_id: null });
+  return insertItem(ctx, meal, { ...parsed.data, food_id: null, ...(opts.id ? { id: opts.id } : {}) });
 }
 
 async function insertItem(
   ctx: ServiceContext,
   meal: Meal,
-  values: Nutrition & { name: string; quantity: number; food_id: string | null },
+  values: Nutrition & { name: string; quantity: number; food_id: string | null; id?: string },
 ): Promise<Result<MealItem>> {
   const { data, error } = await ctx.db
     .from("meal_items")

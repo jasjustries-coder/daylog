@@ -14,7 +14,7 @@ import { EmptyState } from "@/components/empty-state";
 import { PlanVsActualSummary } from "@/components/plan/plan-vs-actual";
 import { Markdown } from "@/components/markdown";
 import { TagList } from "@/components/tags/tag-input";
-import { MetricsSummary } from "@/components/today/metrics-card";
+import { MetricsSummary } from "@/components/today/metrics-summary";
 import { Section } from "@/components/today/section";
 import { Badge } from "@/components/ui/badge";
 import { formatHabitProgress } from "@/lib/habits";

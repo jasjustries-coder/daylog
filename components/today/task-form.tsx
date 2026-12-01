@@ -39,7 +39,8 @@ export function TaskForm({
   submitLabel: string;
   idPrefix: string;
   showUnplanned?: boolean;
-  onSubmit: (input: TaskValues, unplanned: boolean) => Promise<Result<unknown>>;
+  /** A queued (offline) add counts as saved. */
+  onSubmit: (input: TaskValues, unplanned: boolean) => Promise<Result<unknown> | { ok: true; queued: true }>;
   onSaved: () => void;
 }) {
   const [title, setTitle] = useState(initial?.title ?? "");

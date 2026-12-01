@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Camera, CloudOff, Loader2, X } from "lucide-react";
 import { toast } from "sonner";
-import { deletePhotoAction, purgePhotoAction, restorePhotoAction } from "@/app/(app)/meal/actions";
+import { deletePhotoAction, purgePhotoAction, restorePhotoAction } from "@/components/offline/actions";
 import { subscribeUploaded } from "@/lib/photos/queue";
 import type { SignedPhoto } from "@/lib/services/photos";
 import { BottomSheet } from "./bottom-sheet";

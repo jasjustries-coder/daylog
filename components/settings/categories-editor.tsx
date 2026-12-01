@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Tag } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
-import { createCategory, deleteCategory, restoreCategory, updateCategory } from "@/app/(app)/settings/actions";
+import { createCategory, deleteCategory, restoreCategory, updateCategory } from "@/components/offline/actions";
 import { CATEGORY_COLORS, categorySchema } from "@/lib/schemas/settings";
 import type { Category } from "@/lib/services/libraries";
 import { cn } from "@/lib/utils";

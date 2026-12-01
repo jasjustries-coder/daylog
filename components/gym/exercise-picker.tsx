@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Plus, Search } from "lucide-react";
 import { toast } from "sonner";
-import { createExerciseInline } from "@/app/(app)/workout/actions";
+import { createExerciseInline } from "@/components/offline/actions";
 import {
   Field,
   NativeSelect,
