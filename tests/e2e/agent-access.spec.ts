@@ -123,3 +123,69 @@ test("agent token: REST and MCP calls, read-only 403, undo in Agent activity, re
   await expect(item.getByText("Revoked")).toBeVisible();
   await expect.poll(async () => (await rest(token, "get_day", {})).status).toBe(401);
 });
+
+test("agent tools: search, get_insights, set_tracker_value with undo (FR-AGT-2/3)", async ({ page }, info) => {
+  test.slow();
+  const stamp = `${info.project.name} ${Date.now()}`;
+  const writeName = `E2E tools ${stamp}`;
+  const token = await createToken(page, writeName, "Read & write");
+
+  // A number tracker to log against, created in Settings like the owner would.
+  const tracker = `Water ${stamp}`;
+  await page.goto("/settings/trackers");
+  await page.getByRole("button", { name: "Add tracker" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill(tracker);
+  await dialog.getByLabel("Type").selectOption("number");
+  await dialog.getByLabel("Unit (optional)").fill("L");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: tracker })).toBeVisible();
+
+  // search over REST finds a task written by the agent, with the match in **bold**.
+  const word = `zq${Date.now().toString(36)}${info.project.name.replace(/\W/g, "").toLowerCase()}`;
+  expect((await rest(token, "add_task", { title: `Agent search ${word}` })).status).toBe(200);
+  const found = await (await rest(token, "search", { query: word })).json();
+  expect(found.ok).toBe(true);
+  expect(found.data.hits).toEqual([expect.objectContaining({ kind: "task", snippet: expect.stringContaining("**") })]);
+
+  // list_trackers tells the date; get_insights over MCP for that day.
+  const listed = await (await rest(token, "list_trackers", {})).json();
+  const date = listed.data.date as string;
+  expect(listed.data.trackers).toEqual(
+    expect.arrayContaining([expect.objectContaining({ name: tracker, value: null })]),
+  );
+  const insights = await mcp(token, "tools/call", { name: "get_insights", arguments: { from: date, to: date } });
+  expect(insights.result?.isError ?? false).toBe(false);
+  const numbers = JSON.parse((insights.result?.content as { text: string }[])[0]!.text);
+  expect(numbers.insights.days).toEqual([expect.objectContaining({ date })]);
+
+  // set_tracker_value over MCP, then undo it in Agent activity.
+  const set = await mcp(token, "tools/call", { name: "set_tracker_value", arguments: { tracker, value: 2.5 } });
+  expect(set.result?.isError ?? false).toBe(false);
+  const trackerValue = async () => {
+    const res = await (await rest(token, "list_trackers", { date })).json();
+    return (res.data.trackers as { name: string; value: unknown }[]).find((t) => t.name === tracker)?.value;
+  };
+  expect(await trackerValue()).toBe(2.5);
+
+  await page.goto("/settings/agent-activity");
+  const row = page
+    .getByRole("list", { name: "Agent activity" })
+    .locator('li[data-tool="set_tracker_value"]', { hasText: writeName });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("1 tracker value");
+  await expectNoHorizontalScroll(page);
+  await row.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Undone", { exact: true }).first()).toBeVisible();
+  await expect.poll(trackerValue).toBeNull();
+
+  // Clean up: revoke the token and delete the tracker.
+  await page.goto("/settings/agents");
+  const item = page.getByRole("list", { name: "Tokens" }).getByRole("listitem").filter({ hasText: writeName });
+  await item.getByRole("button", { name: "Revoke" }).click();
+  await item.getByRole("button", { name: "Tap again to revoke" }).click();
+  await expect(item.getByText("Revoked")).toBeVisible();
+  await page.goto("/settings/trackers");
+  await page.getByRole("listitem").filter({ hasText: tracker }).getByRole("button", { name: "Delete tracker" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: tracker })).toHaveCount(0);
+});

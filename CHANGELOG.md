@@ -111,6 +111,38 @@
 - The workout logger screen still shows workout notes as plain text (left to the gym slice to avoid conflicts);
   the Day view renders them as Markdown.
 
+### Slice E2 — Agent tools for Phase 3 features (FR-AGT-2/3/4/8)
+
+- New tools in the registry (so MCP, REST and OpenAPI all get them): `search` (read, over `search` from slice C,
+  date/tag/gym/mood filters, snippets with matches in `**bold**`), `get_insights` (read, over `getInsights`, range
+  checked in the tool so a bad range is a 400), `list_trackers` (read, trackers with their value on a date) and
+  `set_tracker_value` (write, tracker by name or id, value checked against the tracker type, audited with undo:
+  a new value is soft-deleted, a changed one restored). `tracker_values` joins the audit tables and Agent activity
+  wording ("1 tracker value").
+- `plan_day` now also plans a workout (`workout_template` / `workout_template_id`, or `rest_day: true`) and meals
+  from My Foods (`meals: [{ type, food | food_id }]`) through slice A's `planWorkout` / `addPlannedMealItem`;
+  tasks became optional (at least one of tasks, workout or meals). Names are resolved before anything is written;
+  undo restores the previous planned workout and gym status and removes the planned meal items and new meals.
+- SQL review for the agent (service-role) context: `search_history`, `history_filter_days` and `get_insights` are
+  security invoker, never read `auth.uid()`, and filter every table (or join through a row) by `p_user_id`; a
+  browser session passing another id gets nothing (RLS), a service-role caller only the given id. No migration
+  needed (`20261202000006_agent_tools.sql` not created). `setTrackerValue`, `planWorkout` and
+  `addPlannedMealItem` set `user_id` explicitly, so column defaults on `auth.uid()` are not relied on.
+- `search_foods` stays a TODO stub until the Open Food Facts slice lands.
+- Tests: unit schemas for the new tools and the snippet helper (`agent-tools.test.ts`); RLS
+  (`tests/rls/agent.test.ts`): the three p_user_id functions from another browser session and from the service
+  role, search/insights isolation, tracker value create/update + undo, plan_day workout/rest/meals + undo;
+  Playwright `agent-access.spec.ts` adds search (REST), get_insights (MCP), set_tracker_value (MCP) + undo in Agent
+  activity.
+
+#### Assumptions
+
+- Trackers, workout templates and My Foods items are matched by exact name, case-insensitive; unknown names fail
+  with the list of choices (My Foods lists the first 30).
+- `plan_day` meals add one serving per entry (as the Plan tomorrow screen does); repeat an entry for two servings.
+- `set_tracker_value` defaults to today and refuses future dates (as the service does); writing a past date without
+  a day row creates that day closed, and that day row is not undone.
+
 ### Slice E — Agent access core (FR-AGT-1–8)
 
 - FR-AGT-1: More → Agent access creates tokens (`dl_` + 32 random bytes, base64url) with a name, read or read & write

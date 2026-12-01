@@ -34,9 +34,16 @@ curl -s -X POST "$DAYLOG/api/v1/get_day" -H "Authorization: Bearer $TOKEN" -H "C
 curl -s -X POST "$DAYLOG/api/v1/log_meal" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"type":"lunch","time":"13:15","items":[{"name":"Dal and rice","kcal":550,"protein_g":18}]}'
 
-# Plan tomorrow
+# Plan tomorrow: tasks, a workout template and a planned breakfast from My Foods
 curl -s -X POST "$DAYLOG/api/v1/plan_day" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d '{"tasks":[{"title":"Write weekly report","category":"Work","planned_start":"09:30","planned_end":"11:00"}]}'
+  -d '{"tasks":[{"title":"Write weekly report","category":"Work","planned_start":"09:30","planned_end":"11:00"}],
+       "workout_template":"Push day","meals":[{"type":"breakfast","food":"Oats with milk"}]}'
+
+# Search history and log a tracker
+curl -s -X POST "$DAYLOG/api/v1/search" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"query":"headache","from":"2026-11-01"}'
+curl -s -X POST "$DAYLOG/api/v1/set_tracker_value" -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"tracker":"Water","value":2.5}'
 
 # Meal photo: get a signed upload URL, then PUT the bytes (never send images in a tool call)
 curl -s -X POST "$DAYLOG/api/v1/get_photo_upload_url" -H "Authorization: Bearer $TOKEN" \
@@ -48,10 +55,18 @@ Responses are `{"ok": true, "data": …, "audit_id": …}` or `{"ok": false, "er
 
 ## Tools
 
-Read: `get_day`, `list_days`, `export_data`. Write (needs a read & write token): `plan_day`, `add_task`,
-`update_task`, `delete_task`, `start_timer`, `stop_timer`, `log_time_entry`, `log_workout`, `update_workout`,
-`log_meal`, `update_meal`, `save_food`, `log_metrics`, `write_reflection`, `add_note`, `get_photo_upload_url`.
-Coming later: `search`, `get_insights`, `search_foods`, `set_tracker_value`.
+Read: `get_day`, `list_days`, `search`, `get_insights`, `list_trackers`, `export_data`. Write (needs a read & write
+token): `plan_day`, `add_task`, `update_task`, `delete_task`, `start_timer`, `stop_timer`, `log_time_entry`,
+`log_workout`, `update_workout`, `log_meal`, `update_meal`, `save_food`, `log_metrics`, `set_tracker_value`,
+`write_reflection`, `add_note`, `get_photo_upload_url`. Coming later: `search_foods`.
+
+- `search`: full-text search over tasks, notes, reflections, verdicts and meals, with optional date, tag, gym and
+  mood filters; snippets mark matches in `**bold**`.
+- `get_insights`: the Insights numbers for a date range (at most 731 days), including "what works" factors.
+- `list_trackers` / `set_tracker_value`: custom trackers by name or id; the value type follows the tracker (number,
+  true/false, 1–5, text, minutes); `null` clears it.
+- `plan_day` also takes `workout_template` (name) or `workout_template_id`, or `rest_day: true`, and `meals`
+  (`{"type":"breakfast","food":"Oats with milk"}`, one serving of a My Foods item each).
 
 Conventions: dates are `YYYY-MM-DD` in the owner's time zone (Asia/Kolkata) and a day starts at 04:00, so 01:30
 belongs to the previous date; times are 24-hour `HH:MM`; units kg, cm, kcal, grams, minutes.

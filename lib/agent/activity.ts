@@ -13,6 +13,7 @@ const NOUN: Record<string, [string, string]> = {
   day_metrics: ["body metrics entry", "body metrics entries"],
   notes: ["note", "notes"],
   photos: ["photo", "photos"],
+  tracker_values: ["tracker value", "tracker values"],
 };
 
 const VERB = { create: "Added", update: "Changed", delete: "Deleted" } as const;
