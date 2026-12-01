@@ -1,5 +1,49 @@
 # Changelog
 
+## Phase 3 — Full v1
+
+### Slice C — Journal, habits, trackers, History (FR-JRNL-3/4/5, FR-HAB-2/3, FR-HIST-3/4/5)
+
+- FR-JRNL-4: tags on days, tasks and notes (`lib/services/tags.ts`): chip input with autocomplete that creates tags
+  on the fly ("#Deep Work" → `deep-work`), on Reflect (day tags), in the task sheet and in the Day view edit mode;
+  removing a tag has a 5-second undo. Settings → Tags lists tags with use counts, renames and deletes with undo.
+- FR-JRNL-5: "What worked" / "What didn't" verdicts on Reflect and in the Day view edit mode; shown on the Day view.
+- FR-JRNL-3: reflections, verdicts, day notes, workout notes and meal notes on the Day view render through the safe
+  Markdown renderer (`components/markdown.tsx` over `lib/markdown.ts`).
+- FR-HAB-2: a habit whose target starts with a number ("20 min") is numeric: its Today chip opens a sheet to log
+  the amount (or "Done" = the target) and shows progress ("15 / 20 min"); done when value ≥ target
+  (`setHabitValue`). Other habits stay yes/no toggles. The Day view shows progress.
+- FR-HAB-3: custom trackers (number + unit, yes/no, 1–5, text, duration in minutes) in Settings → Trackers; a Today
+  "Trackers" card with one quick control each (taps save at once, numbers and text on Enter/blur, optimistic with
+  rollback toast); values on the Day view. Services `listTrackers`, `listTrackerValues`,
+  `setTrackerValue(ctx, { trackerId, dayId | date, value })` for MCP and Insights.
+- FR-HIST-3: full-text search (`search(ctx, { q, filters })` over SQL `search_history`) across task titles, notes,
+  reflections and verdicts, meal notes and meal item names, using `websearch_to_tsquery('simple', …)` with GIN
+  expression indexes; results grouped by date with `ts_headline` snippets, highlighted without rendering HTML.
+- FR-HIST-4: History filters (tag, gym yes/no, mood range, date range) in the URL; matching days get a dot and the
+  rest fade on the calendar, month navigation keeps the filters, and without search text the matching days are
+  listed (SQL `history_filter_days`, service `filterDays`).
+- FR-HIST-5: `/history/photos`, meal photos by date for one month per page with signed thumbnail URLs, lazy
+  images and tap-to-open meal.
+- Migration `20261202000003_journal_history.sql`; RLS test for the two new functions; unit tests in
+  `tests/unit/journal-history.test.ts`; Playwright `tests/e2e/journal-history.spec.ts`.
+
+#### Assumptions
+
+- Search uses GIN expression indexes instead of stored tsvector columns, so `select *` payloads stay small; the
+  existing `notes.search` (english) column is left as is.
+- A tag filter matches a day when the day, one of its tasks, or a note on the day or on one of its tasks has the
+  tag. "Gym yes" means status "went" or a logged (not planned) workout.
+- Tags are stored lower case with words joined by "-". Re-creating a deleted tag starts it with no links; renaming
+  onto an existing name is refused. Notes can be tagged through the service (and MCP); there is no note tag UI.
+- Numeric habit targets come from the free-text target's leading number; toggling such a habit is replaced by
+  logging an amount. Habit values are not part of the day score beyond the existing done flag.
+- Tracker values of deleted trackers are hidden; paused trackers still show logged values on the Day view.
+  Writing a tracker value for a past date without a day row creates that day as closed (as the Day view edit does).
+- Search returns at most 50 hits (newest dates first); the matching-days list shows the newest 60.
+- The workout logger screen still shows workout notes as plain text (left to the gym slice to avoid conflicts);
+  the Day view renders them as Markdown.
+
 ## Phase 2 — Daily loop (in progress)
 
 Foundation slice:
