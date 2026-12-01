@@ -3,7 +3,7 @@
 import { startTransition, useOptimistic, useState } from "react";
 import { Plus, Trash2, Utensils } from "lucide-react";
 import { toast } from "sonner";
-import { addPlannedMealItem, removePlannedMealItem, restorePlannedMealItem } from "@/app/(app)/plan/actions";
+import { addPlannedMealItem, removePlannedMealItem, restorePlannedMealItem } from "@/components/offline/actions";
 import { EmptyState } from "@/components/empty-state";
 import { FormSheet } from "@/components/today/form-sheet";
 import { Button } from "@/components/ui/button";

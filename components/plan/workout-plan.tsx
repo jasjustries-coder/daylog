@@ -3,7 +3,7 @@
 import { startTransition, useOptimistic } from "react";
 import { BedDouble, Check, Dumbbell, X } from "lucide-react";
 import { toast } from "sonner";
-import { planWorkout } from "@/app/(app)/plan/actions";
+import { planWorkout } from "@/components/offline/actions";
 import { Button } from "@/components/ui/button";
 import type { TemplateOption } from "@/lib/services/planning";
 import { cn } from "@/lib/utils";

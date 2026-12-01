@@ -35,6 +35,8 @@ export async function TaskList({ day, profile }: TodaySectionProps) {
         allTags={allTags}
         taskTags={taskTags}
         timeZone={profile.timezone}
+        date={day.date}
+        dayStartHour={profile.day_start_hour}
       />
     </Section>
   );

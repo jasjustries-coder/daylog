@@ -1,16 +1,34 @@
 "use client";
 
-import { startTransition, useOptimistic } from "react";
+import { startTransition, useMemo, useOptimistic } from "react";
 import Link from "next/link";
 import { Droplet, Minus, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { addWaterAction } from "@/app/(app)/meal/actions";
+import { addWaterAction } from "@/components/offline/actions";
+import { usePendingOps } from "@/components/offline/sync";
 import { Button } from "@/components/ui/button";
+import type { DaySettings } from "@/lib/day";
+import { overlayWater } from "@/lib/offline-overlay";
 import { WATER_STEP_ML, applyWater, waterPercent } from "@/lib/water";
 
 /** FR-FOOD-6: water on Today's Food card. Each tap is optimistic; a failed save rolls back with a toast. */
-export function WaterRow({ dayId, ml, targetMl }: { dayId: string; ml: number; targetMl: number | null }) {
-  const [shown, apply] = useOptimistic(ml, (state: number, delta: number) => applyWater(state, delta));
+export function WaterRow({
+  dayId,
+  ml,
+  targetMl,
+  date,
+  settings,
+}: {
+  dayId: string;
+  ml: number;
+  targetMl: number | null;
+  /** Today's date and settings, so quick-add taps queued offline count here too. */
+  date?: string;
+  settings?: DaySettings;
+}) {
+  const ops = usePendingOps();
+  const base = useMemo(() => overlayWater(ml, ops, { dayId, date, settings }), [ml, ops, dayId, date, settings]);
+  const [shown, apply] = useOptimistic(base, (state: number, delta: number) => applyWater(state, delta));
   const pct = waterPercent(shown, targetMl);
 
   function change(delta: number) {

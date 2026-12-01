@@ -46,7 +46,7 @@ export async function createTask(
   ctx: ServiceContext,
   dayId: string,
   input: unknown,
-  opts: { unplanned: boolean },
+  opts: { unplanned: boolean; id?: string },
 ): Promise<Result<Task>> {
   const parsed = taskSchema.safeParse(input);
   if (!parsed.success) return fromZodError(parsed.error);
@@ -56,7 +56,13 @@ export async function createTask(
   }
   const { data, error } = await ctx.db
     .from("tasks")
-    .insert({ ...parsed.data, day_id: dayId, user_id: ctx.userId, is_unplanned: opts.unplanned })
+    .insert({
+      ...parsed.data,
+      ...(opts.id ? { id: opts.id } : {}),
+      day_id: dayId,
+      user_id: ctx.userId,
+      is_unplanned: opts.unplanned,
+    })
     .select("*")
     .single();
   if (error || !data) return dbFail(error, "Could not add the task.");
@@ -93,6 +99,7 @@ export async function setTaskStatus(
   id: unknown,
   status: unknown,
   reason?: unknown,
+  opts: { at?: Date } = {},
 ): Promise<Result<Task>> {
   const idParsed = idSchema.safeParse(id);
   if (!idParsed.success) return fail("Unknown task");
@@ -101,12 +108,13 @@ export async function setTaskStatus(
   const reasonParsed = skipSchema.safeParse({ reason });
   if (!reasonParsed.success) return fromZodError(reasonParsed.error);
   const next = statusParsed.data;
+  const at = (opts.at ?? new Date()).toISOString();
 
   const { data, error } = await ctx.db
     .from("tasks")
     .update({
       status: next,
-      completed_at: next === "done" ? new Date().toISOString() : null,
+      completed_at: next === "done" ? at : null,
       skip_reason: next === "skipped" ? reasonParsed.data.reason : null,
     })
     .eq("id", idParsed.data)
@@ -120,9 +128,10 @@ export async function setTaskStatus(
   if (next === "done" || next === "skipped") {
     const stop = await ctx.db
       .from("time_entries")
-      .update({ ended_at: new Date().toISOString() })
+      .update({ ended_at: at })
       .eq("user_id", ctx.userId)
       .eq("task_id", data.id)
+      .lte("started_at", at)
       .is("ended_at", null)
       .is("deleted_at", null);
     if (stop.error) return dbFail(stop.error, "Task saved, but its timer could not be stopped.");

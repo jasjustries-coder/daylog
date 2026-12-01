@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { toast } from "sonner";
-import { addWaterTodayAction } from "@/app/(app)/meal/actions";
+import { addWaterTodayAction } from "@/components/offline/actions";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { MealCameraLabel } from "@/components/food/meal-capture";
@@ -19,9 +19,10 @@ async function addWater() {
     toast.error(result.error);
     return;
   }
-  const { water_ml, target_ml } = result.data;
   toast.success(`Added ${WATER_STEP_ML} ml water`, {
-    description: `${water_ml}${target_ml ? ` / ${target_ml}` : ""} ml today`,
+    description: result.queued
+      ? "Saved on this device. It syncs when you're back online."
+      : `${result.data.water_ml}${result.data.target_ml ? ` / ${result.data.target_ml}` : ""} ml today`,
     duration: 5000,
     action: {
       label: "Undo",

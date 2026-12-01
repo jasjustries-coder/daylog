@@ -1,9 +1,11 @@
 "use client";
 
-import { startTransition, useOptimistic, useState } from "react";
+import { startTransition, useMemo, useOptimistic, useState } from "react";
 import { toast } from "sonner";
-import { setTrackerValue } from "@/app/(app)/_actions/journal";
+import { setTrackerValue } from "@/components/offline/actions";
+import { usePendingOps } from "@/components/offline/sync";
 import { NumberInput, TextInput } from "@/components/settings/field";
+import { overlayTrackers } from "@/lib/offline-overlay";
 import type { TrackerValue, TrackerWithValue } from "@/lib/services/trackers";
 import { cn } from "@/lib/utils";
 
@@ -14,7 +16,9 @@ type Change = { id: string; value: TrackerValue };
  * the field loses focus. Values show instantly and roll back with a toast if the save fails.
  */
 export function TrackerFields({ dayId, trackers }: { dayId: string; trackers: TrackerWithValue[] }) {
-  const [optimistic, apply] = useOptimistic(trackers, (state: TrackerWithValue[], change: Change) =>
+  const ops = usePendingOps();
+  const shown = useMemo(() => overlayTrackers(trackers, ops, dayId), [trackers, ops, dayId]);
+  const [optimistic, apply] = useOptimistic(shown, (state: TrackerWithValue[], change: Change) =>
     state.map((t) => (t.id === change.id ? { ...t, value: change.value } : t)),
   );
 

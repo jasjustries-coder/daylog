@@ -2,7 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { saveReflection } from "@/app/(app)/_actions/daily";
+import { saveReflection } from "@/components/offline/actions";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";

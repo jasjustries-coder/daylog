@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Hash } from "lucide-react";
-import { createTag, deleteTag, renameTag, restoreTag } from "@/app/(app)/_actions/journal";
+import { createTag, deleteTag, renameTag, restoreTag } from "@/components/offline/actions";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
 import { tagSchema } from "@/lib/schemas/journal";

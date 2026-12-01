@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Activity, ClipboardList, Dumbbell, HeartPulse, Trophy, type LucideIcon } from "lucide-react";
 import { toast } from "sonner";
-import { startWorkout, startWorkoutFromTemplate } from "@/app/(app)/workout/actions";
+import { startWorkout, startWorkoutFromTemplate } from "@/components/offline/actions";
 import type { WorkoutType } from "@/lib/calories";
 import type { Result } from "@/lib/services/result";
 import { WORKOUT_TYPES } from "@/lib/schemas/settings";

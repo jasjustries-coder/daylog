@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useEffect, useOptimistic, useState } from "react";
+import { startTransition, useEffect, useMemo, useOptimistic, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CalendarPlus, Check, Clock, ListTodo, Play, Plus, SkipForward, Square, Trash2 } from "lucide-react";
@@ -13,12 +13,14 @@ import {
   startTimer,
   stopTimer,
   updateTask,
-} from "@/app/(app)/_actions/daily";
+} from "@/components/offline/actions";
 import { EmptyState } from "@/components/empty-state";
+import { usePendingOps } from "@/components/offline/sync";
 import { PlanVsActualSummary } from "@/components/plan/plan-vs-actual";
 import { TagInput } from "@/components/tags/tag-input";
 import { Field, TextInput } from "@/components/settings/field";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { overlayRunning, overlayTasks, pendingIds, type PendingOp } from "@/lib/offline-overlay";
 import { planVsActual } from "@/lib/plan-actual";
 import type { Note } from "@/lib/services/journal";
 import type { Tag } from "@/lib/services/tags";
@@ -38,6 +40,33 @@ type Change =
   | { type: "remove"; id: string }
   | { type: "add"; task: Task };
 
+/** The row a queued (offline) add shows until it syncs; the server fills in the rest. */
+function pendingTask(input: Record<string, unknown>, op: PendingOp, dayId: string, unplanned: boolean): Task {
+  const text = (v: unknown) => (typeof v === "string" && v ? v : null);
+  return {
+    id: op.id,
+    user_id: "",
+    day_id: dayId,
+    title: typeof input.title === "string" ? input.title : "",
+    category_id: text(input.category_id),
+    priority: typeof input.priority === "number" ? input.priority : 2,
+    planned_start: text(input.planned_start),
+    planned_end: text(input.planned_end),
+    est_minutes: typeof input.est_minutes === "number" ? input.est_minutes : null,
+    status: "todo",
+    skip_reason: null,
+    completed_at: null,
+    is_unplanned: unplanned,
+    carry_count: 0,
+    carried_from_task_id: null,
+    recurring_rule_id: null,
+    sort_order: 0,
+    created_at: op.at,
+    updated_at: null,
+    deleted_at: null,
+  };
+}
+
 const STATUS_TEXT: Record<string, string> = { todo: "To do", doing: "Doing", done: "Done", skipped: "Skipped" };
 
 /**
@@ -54,8 +83,13 @@ export function TaskBoard({
   allTags = [],
   taskTags = {},
   timeZone,
+  date,
+  dayStartHour,
 }: {
   dayId: string;
+  /** Today's date and day start hour: changes queued offline show on the day they were made. */
+  date?: string;
+  dayStartHour?: number;
   tasks: Task[];
   categories: CategoryOption[];
   runningTaskId: string | null;
@@ -67,7 +101,24 @@ export function TaskBoard({
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [optimistic, apply] = useOptimistic(tasks, (state: Task[], change: Change) => {
+  // Changes queued offline stay visible (marked "Waiting to sync") until they reach the server.
+  const ops = usePendingOps();
+  const shown = useMemo(
+    () =>
+      overlayTasks(
+        tasks,
+        ops,
+        {
+          dayId,
+          date,
+          settings: dayStartHour === undefined ? undefined : { timezone: timeZone, day_start_hour: dayStartHour },
+        },
+        (input, op, unplanned) => pendingTask(input, op, dayId, unplanned),
+      ),
+    [tasks, ops, dayId, date, timeZone, dayStartHour],
+  );
+  const waiting = useMemo(() => pendingIds(ops), [ops]);
+  const [optimistic, apply] = useOptimistic(shown, (state: Task[], change: Change) => {
     if (change.type === "remove") return state.filter((t) => t.id !== change.id);
     if (change.type === "add") return [...state, change.task];
     return state.map((t) =>
@@ -76,7 +127,7 @@ export function TaskBoard({
         : t,
     );
   });
-  const [running, setRunning] = useOptimistic(runningTaskId);
+  const [running, setRunning] = useOptimistic(overlayRunning(runningTaskId, ops));
   const [addOpen, setAddOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [skipping, setSkipping] = useState<Task | null>(null);
@@ -230,6 +281,11 @@ export function TaskBoard({
                 )}
                 {t.carry_count > 0 && <span>Carried ×{t.carry_count}</span>}
                 {t.is_unplanned && <span>Unplanned</span>}
+                {waiting.has(t.id) && (
+                  <span className="text-primary" data-testid="waiting-to-sync">
+                    Waiting to sync
+                  </span>
+                )}
                 {minutes > 0 && <span className="tabular-nums">{formatDuration(minutes)}</span>}
                 {(taskTags[t.id] ?? []).map((tag) => (
                   <span key={tag.id} className="max-w-24 truncate">

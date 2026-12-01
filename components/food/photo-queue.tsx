@@ -1,22 +1,8 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { CloudUpload } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { recordPhotoAction, sweepDeletedPhotosAction } from "@/app/(app)/meal/actions";
-import { listQueued, processQueue, queuePhoto, startPhotoQueue, subscribeQueue } from "@/lib/photos/queue";
-
-/**
- * Starts the photo upload queue on app load (FR-MOB-7) and removes files of photos deleted past their undo
- * window that a closed app never purged. Mounted once in the app layout.
- */
-export function PhotoQueueRunner() {
-  useEffect(() => {
-    startPhotoQueue(recordPhotoAction);
-    if (navigator.onLine) void sweepDeletedPhotosAction().catch(() => undefined);
-  }, []);
-  return null;
-}
+import { recordPhotoAction } from "@/app/(app)/meal/actions";
+import { listQueued, queuePhoto, startPhotoQueue, subscribeQueue } from "@/lib/photos/queue";
 
 /** Compress + queue a photo for a meal; the upload continues in the background. */
 export function queueMealPhoto(file: Blob, target: { userId: string; mealId: string }): Promise<void> {
@@ -64,26 +50,5 @@ export function useOnline(): boolean {
     subscribeOnline,
     () => navigator.onLine,
     () => true,
-  );
-}
-
-/** "N photos waiting" while uploads are queued; tap retries now. */
-export function PendingPhotosBadge() {
-  const pending = usePendingPhotos();
-  const online = useOnline();
-  if (pending.length === 0) return null;
-  const label = `${pending.length} photo${pending.length === 1 ? "" : "s"} waiting`;
-  return (
-    <button
-      type="button"
-      onClick={() => void processQueue()}
-      className="-my-2 flex min-h-11 items-center rounded-full focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-      aria-label={`${label}${online ? ", retry now" : ", offline"}`}
-    >
-      <Badge variant="secondary" className="gap-1">
-        <CloudUpload className="size-3.5" aria-hidden />
-        {label}
-      </Badge>
-    </button>
   );
 }

@@ -83,7 +83,8 @@ test("settings library: add, delete with undo", async ({ page }, info) => {
   const row = page.getByRole("listitem").filter({ hasText: name });
   await expect(row).toBeVisible();
 
-  await row.getByRole("button", { name: "Delete habit" }).click();
+  // Let the delete finish first, so the Undo response awaited below is the restore's, not the delete's.
+  await clickAndSettle(page, row.getByRole("button", { name: "Delete habit" }));
   await expect(row).toHaveCount(0);
   await clickAndSettle(page, page.getByRole("button", { name: "Undo" }));
   await expect(row).toBeVisible();

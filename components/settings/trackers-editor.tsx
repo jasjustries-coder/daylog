@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Gauge } from "lucide-react";
-import { createTracker, deleteTracker, restoreTracker, updateTracker } from "@/app/(app)/settings/actions";
+import { createTracker, deleteTracker, restoreTracker, updateTracker } from "@/components/offline/actions";
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

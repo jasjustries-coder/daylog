@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Camera, Utensils } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { AddMealButtons } from "@/components/food/add-meal-buttons";
-import { PendingPhotosBadge } from "@/components/food/photo-queue";
+import { PendingMeals } from "@/components/food/pending-meals";
 import { PlannedMealsToday } from "@/components/plan/planned-today";
 import { WaterRow } from "@/components/food/water-row";
 import { MEAL_TYPE_LABEL } from "@/lib/meals";
@@ -64,7 +64,7 @@ export async function MealsStrip({ day, summary, profile }: TodaySectionProps) {
   const net = Number(summary?.net_kcal ?? kcalIn - burned);
 
   return (
-    <Section title="Food" id="food" action={<PendingPhotosBadge />}>
+    <Section title="Food" id="food">
       <div className="flex flex-col gap-4">
         <div className="grid grid-cols-2 gap-4">
           <Progress label="Calories" value={kcalIn} target={profile.kcal_target} unit="kcal" />
@@ -83,7 +83,17 @@ export async function MealsStrip({ day, summary, profile }: TodaySectionProps) {
           </div>
         </dl>
         <PlannedMealsToday dayId={day.id} />
-        <WaterRow dayId={day.id} ml={metrics?.water_ml ?? 0} targetMl={profile.water_target_ml} />
+        <WaterRow
+          dayId={day.id}
+          ml={metrics?.water_ml ?? 0}
+          targetMl={profile.water_target_ml}
+          date={day.date}
+          settings={{ timezone: profile.timezone, day_start_hour: profile.day_start_hour }}
+        />
+        <PendingMeals
+          date={day.date}
+          settings={{ timezone: profile.timezone, day_start_hour: profile.day_start_hour }}
+        />
 
         {meals.length === 0 ? (
           <EmptyState

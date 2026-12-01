@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Repeat } from "lucide-react";
-import { createRule, deleteRule, restoreRule, updateRule } from "@/app/(app)/settings/recurring/actions";
+import { createRule, deleteRule, restoreRule, updateRule } from "@/components/offline/actions";
 import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

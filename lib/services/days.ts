@@ -38,6 +38,19 @@ export async function getOrCreateToday(ctx: ServiceContext): Promise<{ day: Day;
   return { day, today, profile };
 }
 
+/**
+ * The day an instant belongs to (offline queue: a change made before midnight that syncs after it still lands
+ * on the day it was made). Without `at`, or when `at` is today, this is `getOrCreateToday`.
+ */
+export async function dayOfInstant(ctx: ServiceContext, at?: Date): Promise<{ day: Day; profile: Profile }> {
+  if (at) {
+    const profile = await getProfile(ctx);
+    const date = todayFor(profile, at);
+    if (date < todayFor(profile)) return { day: await ensureDay(ctx, date), profile };
+  }
+  return getOrCreateToday(ctx);
+}
+
 /** A day by local date, without creating it. */
 export async function getDay(ctx: ServiceContext, date: string): Promise<Day | null> {
   if (!isIsoDate(date)) throw new ServiceError(`Invalid date: ${date}`);

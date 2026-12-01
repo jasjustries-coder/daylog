@@ -6,6 +6,7 @@ import { setHabitValue as setHabitValueService } from "@/lib/services/habit-logs
 import type { Result } from "@/lib/services/result";
 import * as tags from "@/lib/services/tags";
 import { setTrackerValue as setTrackerValueService } from "@/lib/services/trackers";
+import { runLogged } from "./logged";
 
 /** Server actions for tags, tracker values and numeric habits (FR-JRNL-4, FR-HAB-2/3). Thin wrappers. */
 async function run<T>(fn: (ctx: ServiceContext) => Promise<Result<T>>): Promise<Result<T>> {
@@ -45,10 +46,10 @@ export async function restoreTag(id: string) {
 
 // ---------------------------------------------------------------- trackers and habits
 
-export async function setTrackerValue(input: unknown) {
-  return run((ctx) => setTrackerValueService(ctx, input));
+export async function setTrackerValue(input: unknown, meta?: unknown) {
+  return runLogged("tracker", meta, (ctx) => setTrackerValueService(ctx, input));
 }
 
-export async function setHabitValue(input: unknown) {
-  return run((ctx) => setHabitValueService(ctx, input));
+export async function setHabitValue(input: unknown, meta?: unknown) {
+  return runLogged("habit.value", meta, (ctx) => setHabitValueService(ctx, input));
 }

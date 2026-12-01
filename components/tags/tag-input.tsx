@@ -3,7 +3,7 @@
 import { startTransition, useId, useOptimistic, useState } from "react";
 import { Hash, Plus, X } from "lucide-react";
 import { toast } from "sonner";
-import { addTag, removeTag } from "@/app/(app)/_actions/journal";
+import { addTag, removeTag } from "@/components/offline/actions";
 import { Input } from "@/components/ui/input";
 import type { TagEntityType } from "@/lib/schemas/journal";
 import type { Tag } from "@/lib/services/tags";

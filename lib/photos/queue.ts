@@ -177,6 +177,15 @@ async function uploadOne(record: QueuedPhoto, record_: RecordPhoto): Promise<voi
   if (!result.ok) throw new Error(result.error);
 }
 
+/**
+ * Photos whose entity is still waiting in the offline write queue (a meal created offline) are held back until
+ * that entity exists on the server.
+ */
+let gate: ((entityId: string) => Promise<boolean>) | null = null;
+export function setPhotoGate(fn: ((entityId: string) => Promise<boolean>) | null): void {
+  gate = fn;
+}
+
 /** Uploads everything queued, one at a time. Safe to call often: runs once, and again if asked meanwhile. */
 export async function processQueue(): Promise<void> {
   if (!recorder) return;
@@ -191,6 +200,7 @@ export async function processQueue(): Promise<void> {
     do {
       again = false;
       for (const record of await listQueued()) {
+        if (gate && (await gate(record.entityId))) continue;
         try {
           await uploadOne(record, recorder);
           await remove(record.id);

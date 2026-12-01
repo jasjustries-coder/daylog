@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { finishWorkout, saveWorkoutDetails } from "@/app/(app)/workout/actions";
+import { finishWorkout, saveWorkoutDetails } from "@/components/offline/actions";
 import { Field, NativeSelect, NumberInput, TextInput } from "@/components/settings/field";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";

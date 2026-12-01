@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { saveTodayMetrics } from "@/app/(app)/history/actions";
+import { saveTodayMetrics } from "@/components/offline/actions";
 import { dayMetricsSchema } from "@/lib/schemas/day-entry";
 import type { DayMetrics } from "@/lib/services/metrics";
 import { fromMetricsDraft, MetricsFields, toMetricsDraft } from "./metrics-fields";

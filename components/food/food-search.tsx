@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { BookmarkPlus, Check, Plus, ScanBarcode, Search } from "lucide-react";
 import { toast } from "sonner";
-import { addFoodAction, addOffFoodAction, saveOffFoodAction, searchFoodsAction } from "@/app/(app)/meal/actions";
+import { addFoodAction, addOffFoodAction, saveOffFoodAction, searchFoodsAction } from "@/components/offline/actions";
 import { Field, TextInput } from "@/components/settings/field";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

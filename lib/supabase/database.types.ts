@@ -251,6 +251,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"offline_ops": {
+                  Row: {
+                    "created_at": string,"kind": string,"op_id": string,"result": Json | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"kind": string,"op_id": string,"result"?: Json | null,"user_id"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"kind"?: string,"op_id"?: string,"result"?: Json | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"photos": {
                   Row: {
                     "bytes": number | null,"created_at": string,"deleted_at": string | null,"entity_id": string,"entity_type": string,"height": number | null,"id": string,"storage_path": string,"taken_at": string | null,"thumb_path": string | null,"updated_at": string | null,"user_id": string,"width": number | null
@@ -642,6 +656,9 @@ isOneToOne: false
                            },
 "recompute_day_score":
 { Args: { "p_day_id": string }; Returns: number
+                           },
+"record_offline_op":
+{ Args: { "p_kind": string,"p_op_id": string,"p_result": Json }; Returns: undefined
                            },
 "search_history":
 { Args: { "p_from"?: string,"p_gym"?: boolean,"p_limit"?: number,"p_mood_max"?: number,"p_mood_min"?: number,"p_query": string,"p_tag"?: string,"p_to"?: string,"p_user_id": string }; Returns: {

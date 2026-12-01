@@ -10,7 +10,7 @@ import {
   restoreItemAction,
   saveItemToFoodsAction,
   updateItemAction,
-} from "@/app/(app)/meal/actions";
+} from "@/components/offline/actions";
 import { EmptyState } from "@/components/empty-state";
 import { Field, NumberInput, TextInput, numberToString, toNumberOrNull } from "@/components/settings/field";
 import { Badge } from "@/components/ui/badge";
@@ -140,7 +140,7 @@ export function ItemForm({
     try {
       const result = item ? await updateItemAction(item.id, input) : await addItemAction(mealId, input);
       if (result.ok) {
-        toast.success(item ? "Item saved" : `Added ${result.data.name}`);
+        toast.success(item ? "Item saved" : `Added ${input.name.trim()}`);
         onDone();
       } else {
         setErrors(result.fieldErrors ?? {});

@@ -4,7 +4,7 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Play } from "lucide-react";
 import { toast } from "sonner";
-import { startPlannedWorkout } from "@/app/(app)/plan/actions";
+import { startPlannedWorkout } from "@/components/offline/actions";
 import { Button } from "@/components/ui/button";
 
 /** Starts today's planned workout: it becomes the real workout and its logger opens (FR-PLAN-3). */

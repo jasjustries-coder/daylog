@@ -3,7 +3,7 @@
 import { startTransition, useOptimistic, useState } from "react";
 import { BedDouble, Check, Play, X } from "lucide-react";
 import { toast } from "sonner";
-import { setGymStatus } from "@/app/(app)/workout/actions";
+import { setGymStatus } from "@/components/offline/actions";
 import { Field } from "@/components/settings/field";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";

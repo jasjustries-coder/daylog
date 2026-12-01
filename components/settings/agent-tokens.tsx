@@ -7,7 +7,7 @@ import { EmptyState } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { createApiToken, revokeApiToken } from "@/app/(app)/settings/agent-actions";
+import { createApiToken, revokeApiToken } from "@/components/offline/actions";
 import { createTokenSchema, TOKEN_EXPIRY_DAYS } from "@/lib/schemas/agent";
 import { Field, NativeSelect, TextInput } from "./field";
 

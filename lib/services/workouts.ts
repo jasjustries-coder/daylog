@@ -304,6 +304,7 @@ export async function addSet(
   ctx: ServiceContext,
   ref: unknown,
   input: unknown,
+  opts: { id?: string } = {},
 ): Promise<Result<WorkoutSet & { prs: PrKind[] }>> {
   const refParsed = newSetSchema.safeParse(ref);
   if (!refParsed.success) return fail("Unknown workout or exercise");
@@ -328,7 +329,14 @@ export async function addSet(
 
   const { data, error } = await ctx.db
     .from("workout_sets")
-    .insert({ ...parsed.data, user_id: ctx.userId, workout_id, exercise_id, set_no: (last?.set_no ?? 0) + 1 })
+    .insert({
+      ...parsed.data,
+      ...(opts.id ? { id: opts.id } : {}),
+      user_id: ctx.userId,
+      workout_id,
+      exercise_id,
+      set_no: (last?.set_no ?? 0) + 1,
+    })
     .select("*")
     .single();
   if (error || !data) return dbFail(error, "Could not save the set.");

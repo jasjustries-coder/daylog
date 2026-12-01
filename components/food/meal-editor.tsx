@@ -1,6 +1,6 @@
 "use client";
 
-import { startTransition, useOptimistic, useState } from "react";
+import { startTransition, useMemo, useOptimistic, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BookmarkPlus, ChevronLeft, Plus, ScanBarcode, Search, Trash2 } from "lucide-react";
@@ -13,7 +13,7 @@ import {
   saveComboAction,
   scaleItemAction,
   updateMealAction,
-} from "@/app/(app)/meal/actions";
+} from "@/components/offline/actions";
 import { Field, NativeSelect, TextInput } from "@/components/settings/field";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -32,6 +32,8 @@ import type { Meal, MealItem } from "@/lib/services/meals";
 import type { SignedPhoto } from "@/lib/services/photos";
 import { BottomSheet } from "./bottom-sheet";
 import { FoodSearch } from "./food-search";
+import { usePendingOps } from "@/components/offline/sync";
+import { overlayMealItems } from "@/lib/offline-overlay";
 import { FoodPicker, ItemForm, ItemRow, type ItemChange } from "./meal-items";
 import { MealPhotos } from "./meal-photos";
 import { deleteWithUndo } from "./undo";
@@ -57,7 +59,28 @@ export function MealEditor({
   foods: Food[];
 }) {
   const router = useRouter();
-  const [optimistic, applyChange] = useOptimistic(items, (state: MealItem[], change: ItemChange) => {
+  // Items added or changed offline stay visible until they sync (FR-MOB-7).
+  const ops = usePendingOps();
+  const shownItems = useMemo(
+    () =>
+      overlayMealItems(items, ops, meal.id, (input, op) => ({
+        id: op.id,
+        user_id: meal.user_id,
+        meal_id: meal.id,
+        food_id: null,
+        name: typeof input.name === "string" ? input.name.trim() : "",
+        quantity: typeof input.quantity === "number" ? input.quantity : 1,
+        kcal: typeof input.kcal === "number" ? input.kcal : 0,
+        protein_g: typeof input.protein_g === "number" ? input.protein_g : 0,
+        carbs_g: typeof input.carbs_g === "number" ? input.carbs_g : null,
+        fat_g: typeof input.fat_g === "number" ? input.fat_g : null,
+        created_at: op.at,
+        updated_at: null,
+        deleted_at: null,
+      })),
+    [items, ops, meal.id, meal.user_id],
+  );
+  const [optimistic, applyChange] = useOptimistic(shownItems, (state: MealItem[], change: ItemChange) => {
     if (change.type === "remove") return state.filter((i) => i.id !== change.id);
     const exists = state.some((i) => i.id === change.item.id);
     return exists ? state.map((i) => (i.id === change.item.id ? change.item : i)) : [...state, change.item];

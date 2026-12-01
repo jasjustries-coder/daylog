@@ -2,6 +2,57 @@
 
 ## Phase 3 — Full v1 (in progress)
 
+### Slice F — Offline write queue (PRD §6 "Offline", FR-MOB-7)
+
+- Logging actions work offline: task done/skip/undo, add unplanned task, timer start/stop, habit toggle and
+  amount, water +/−, body metrics, mood/energy, tracker values, workout set add/edit, meal create, meal item
+  add/edit/scale. Client components call them through `components/offline/actions.ts`: online they run the
+  normal server action; offline, when the request never reaches the server, or while older changes still wait,
+  they are stored in IndexedDB (`daylog-offline`) and replayed in order through the same server action.
+- Pure queue logic in `lib/offline-queue.ts` (FIFO by sequence, stop on the first transient failure, backoff
+  5 s → 5 min, network errors retry forever, server errors give up after 6 tries, validation/"no longer exists"
+  failures are dropped and listed in one toast). IndexedDB store in `lib/offline-store.ts`.
+- Idempotency: every logging call carries a client op id. Creates use it as the new row's id (task, time entry,
+  meal, meal item, set), so later queued edits can refer to rows the server has not seen yet. Successful ops are
+  recorded in `offline_ops` (migration `20261202000007_offline_queue.sql`, `record_offline_op()` prunes entries
+  older than 30 days); a replay of an op already applied returns the stored result instead of writing again.
+  `runLogged()` in `app/(app)/_actions/logged.ts` wraps the logging server actions (`lib/services/offline-ops.ts`).
+- Day attribution: a replay passes the tap time; "today" ops (add task, quick-add water, new meal) land on the
+  day the tap belongs to after the 04:00 rollover (`dayOfInstant`), task done keeps its `completed_at`, timer
+  start/stop keep their times (a stop is never before its start).
+- Pending UI: pure overlays (`lib/offline-overlay.ts`) fold queued ops over the server data in the task list,
+  running timer, habits, water, mood/energy, metrics, trackers, workout sets and meal items, so changes keep
+  showing instead of rolling back; tasks and sets say "Waiting to sync"; meals started offline show on Today.
+- One badge for everything waiting ("3 changes and 1 photo waiting", "Offline · …" while offline), bottom left;
+  tap syncs now. Sync runs on app load, `online` (backoff reset), returning to the foreground and every 30 s;
+  one tab replays at a time (Web Locks). The photo queue joins the same runner; a photo of a meal created
+  offline waits until that meal exists.
+- Settings, libraries, planning, notes, reflections, deletes/restores and other non-logging actions are online
+  only: offline they return "You're offline. This change needs a connection." as a normal error toast instead of
+  failing silently or throwing.
+- Service worker (v2): still network first for pages and never caches data requests. A cached page now also
+  caches every `/_next/static` file it references, and the page tells the worker about assets it loaded before
+  the worker took control, so Today and an open workout reload offline from the last cached copy and logging
+  works from there.
+- Tests: unit `tests/unit/offline-queue.test.ts` (ordering, idempotent enqueue, backoff, permanent vs transient,
+  day attribution around 04:00, overlays); RLS `tests/rls/offline-queue.test.ts` (replay adds water once, op lands
+  on the day it was made, creates keep the op id, timer stop clamp, `offline_ops` privacy); Playwright
+  `tests/e2e/offline.spec.ts` (task done + water + habit + set offline, offline reload, badge, sync, persisted once).
+
+#### Assumptions
+
+- Gym status (went/rest/skipped), notes, reflection, close day, time-entry edits, "add from My Foods/Open Food
+  Facts" and meal type/time edits are not in the owner's logging list, so they stay online only.
+- Only replays use the client's clock; a direct online call uses server time, and a client time in the future
+  is clamped to now.
+- A meal started offline stays on Today ("Waiting to sync") instead of opening `/meal/[id]`, which cannot load
+  offline; its items are added once back online.
+- Database errors other than constraint/data/permission errors are marked `retryable` in `dbFail`, so the queue
+  retries them instead of dropping the change.
+- Pages the device never opened while online cannot render offline (server components); they show the existing
+  `/offline` page. Opening or reloading a page offline uses its last cached copy (verified for Today and a
+  workout); in-app link taps offline depend on Next.js falling back to a full page load.
+
 ### Slice D — Insights (FR-ANL-2, FR-ANL-3, FR-ANL-4, FR-ANL-5)
 
 - FR-ANL-2: `/insights` range picker (7 days, 30 days, 90 days, 1 year, custom) kept in the URL
