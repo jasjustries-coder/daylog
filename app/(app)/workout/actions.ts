@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { getUserContext, type ServiceContext } from "@/lib/services/context";
 import { exercises, type Exercise } from "@/lib/services/libraries";
 import type { Result } from "@/lib/services/result";
+import * as templates from "@/lib/services/templates";
 import * as workouts from "@/lib/services/workouts";
 import type { SetValues } from "@/lib/workouts";
 
@@ -61,4 +62,18 @@ export async function lastSetValues(exerciseId: string, workoutId: string): Prom
 export async function createExerciseInline(input: unknown): Promise<Result<Exercise>> {
   const ctx = await getUserContext();
   return exercises.create(ctx, input);
+}
+
+// ---------------------------------------------------------------- templates (FR-GYM-5)
+
+export async function startWorkoutFromTemplate(templateId: string) {
+  // No refresh: the caller navigates to the new workout.
+  const ctx = await getUserContext();
+  return templates.startWorkoutFromTemplate(ctx, { template_id: templateId });
+}
+export async function saveWorkoutAsTemplate(workoutId: string, name: string) {
+  return run(async (ctx) => {
+    const r = await templates.saveWorkoutAsTemplate(ctx, { workout_id: workoutId, name });
+    return r.ok ? { ok: true as const, data: { id: r.data.id, name: r.data.name } } : r;
+  });
 }

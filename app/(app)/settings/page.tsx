@@ -4,6 +4,7 @@ import {
   Apple,
   ChevronRight,
   CircleCheck,
+  ClipboardList,
   Dumbbell,
   LogOut,
   Smartphone,
@@ -28,8 +29,14 @@ const LINKS: { href: string; label: string; description: string; icon: LucideIco
   {
     href: "/settings/exercises",
     label: "Exercises",
-    description: "Your exercise library and MET values",
+    description: "Your exercise library, MET values and records",
     icon: Dumbbell,
+  },
+  {
+    href: "/settings/templates",
+    label: "Templates",
+    description: "Workouts you repeat, like Push day",
+    icon: ClipboardList,
   },
   { href: "/settings/foods", label: "My Foods", description: "Foods and meals you log often", icon: Apple },
   { href: "/settings/habits", label: "Habits", description: "Daily habits to check off", icon: CircleCheck },

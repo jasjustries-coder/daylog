@@ -26,7 +26,13 @@ export const gymStatusSchema = z
   .refine((v) => v.status !== "skipped" || v.reason, { message: "Add a reason", path: ["reason"] });
 export type GymStatusInput = z.input<typeof gymStatusSchema>;
 
-export const startWorkoutSchema = z.object({ type: z.enum(WORKOUT_TYPES) });
+export const startWorkoutSchema = z.object({
+  type: z.enum(WORKOUT_TYPES),
+  template_id: z
+    .uuid()
+    .nullish()
+    .transform((v) => v ?? null),
+});
 
 export const setSchema = z
   .object({

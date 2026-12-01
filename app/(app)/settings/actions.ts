@@ -5,6 +5,7 @@ import { getUserContext } from "@/lib/services/context";
 import { categories, exercises, foods, habits } from "@/lib/services/libraries";
 import { updateProfile } from "@/lib/services/profile";
 import type { Result } from "@/lib/services/result";
+import * as templates from "@/lib/services/templates";
 
 /** Thin server actions over lib/services: validate there, refresh the page data here. */
 async function run<T>(fn: (ctx: Awaited<ReturnType<typeof getUserContext>>) => Promise<Result<T>>): Promise<Result<T>> {
@@ -68,4 +69,17 @@ export async function deleteHabit(id: string) {
 }
 export async function restoreHabit(id: string) {
   return run((ctx) => habits.restore(ctx, id));
+}
+
+export async function createTemplate(input: unknown) {
+  return run((ctx) => templates.createTemplate(ctx, input));
+}
+export async function updateTemplate(id: string, input: unknown) {
+  return run((ctx) => templates.updateTemplate(ctx, id, input));
+}
+export async function deleteTemplate(id: string) {
+  return run((ctx) => templates.deleteTemplate(ctx, id));
+}
+export async function restoreTemplate(id: string) {
+  return run((ctx) => templates.restoreTemplate(ctx, id));
 }
