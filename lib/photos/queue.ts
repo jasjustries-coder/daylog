@@ -13,7 +13,7 @@ import { PHOTO_BUCKET, photoPaths, type PhotoMime } from "./paths";
 export type QueuedPhoto = {
   id: string;
   userId: string;
-  entityType: "meal";
+  entityType: "meal" | "day";
   entityId: string;
   mime: PhotoMime;
   full: Blob;
@@ -26,7 +26,7 @@ export type QueuedPhoto = {
 
 export type RecordPhoto = (input: {
   id: string;
-  entity_type: "meal";
+  entity_type: "meal" | "day";
   entity_id: string;
   storage_path: string;
   thumb_path: string;
@@ -125,10 +125,10 @@ let again = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let started = false;
 
-/** Compresses a captured photo and queues it for upload to an entity (a meal). */
+/** Compresses a captured photo and queues it for upload to an entity (a meal, or a day for its photo of the day). */
 export async function queuePhoto(
   file: Blob,
-  target: { userId: string; entityType: "meal"; entityId: string },
+  target: { userId: string; entityType: "meal" | "day"; entityId: string },
 ): Promise<void> {
   const compressed = await compressPhoto(file);
   const lastModified = "lastModified" in file ? (file as File).lastModified : Date.now();

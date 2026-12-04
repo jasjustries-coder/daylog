@@ -30,6 +30,7 @@ const EXPECTED = [
   "write_reflection",
   "add_note",
   "get_photo_upload_url",
+  "suggest_meal_items",
   "export_data",
 ];
 
@@ -75,6 +76,7 @@ describe("agent tool registry", () => {
       "list_trackers",
       "search",
       "search_foods",
+      "suggest_meal_items",
     ]);
   });
 });

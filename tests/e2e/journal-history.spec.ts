@@ -210,10 +210,10 @@ test("Custom trackers and a numeric habit on Today and the Day view", async ({ p
   await expect(page.getByText("Habit deleted")).toBeVisible();
 });
 
-test("Meal photo gallery and filters fit a 360px phone", async ({ page }) => {
+test("Photo gallery and filters fit a 360px phone", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await page.goto("/history/photos");
-  await expect(page.getByRole("heading", { level: 1, name: "Meal photos" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Photos" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Next month" })).toHaveAttribute("aria-disabled", "true");
   await expectNoHorizontalScroll(page);
   await page.getByRole("link", { name: "Previous month" }).click();

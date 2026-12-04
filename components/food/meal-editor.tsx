@@ -36,6 +36,7 @@ import { usePendingOps } from "@/components/offline/sync";
 import { overlayMealItems } from "@/lib/offline-overlay";
 import { FoodPicker, ItemForm, ItemRow, type ItemChange } from "./meal-items";
 import { MealPhotos } from "./meal-photos";
+import { PhotoSuggestions } from "./photo-suggestions";
 import { deleteWithUndo } from "./undo";
 
 function fmt(n: number | null) {
@@ -50,6 +51,7 @@ export function MealEditor({
   items,
   photos,
   foods,
+  photoAi = false,
 }: {
   meal: Meal;
   date: string;
@@ -57,6 +59,8 @@ export function MealEditor({
   items: MealItem[];
   photos: SignedPhoto[];
   foods: Food[];
+  /** Photo suggestions are set up and switched on (FR-FOOD-8). */
+  photoAi?: boolean;
 }) {
   const router = useRouter();
   // Items added or changed offline stay visible until they sync (FR-MOB-7).
@@ -150,6 +154,7 @@ export function MealEditor({
       </div>
 
       <MealPhotos mealId={meal.id} userId={meal.user_id} photos={photos} />
+      {photoAi && <PhotoSuggestions mealId={meal.id} photos={photos} />}
 
       <section aria-label="Meal totals" className="grid grid-cols-4 gap-2 rounded-xl bg-muted/50 p-3 text-center">
         {(
