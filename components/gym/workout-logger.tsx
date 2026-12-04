@@ -3,7 +3,7 @@
 import { startTransition, useId, useMemo, useOptimistic, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Flag, Pencil, Plus, Trash2, X } from "lucide-react";
+import { BookmarkPlus, Check, Flag, Pencil, Plus, Trash2, Trophy, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   addSet,
@@ -12,16 +12,24 @@ import {
   lastSetValues,
   restoreSet,
   restoreWorkout,
+  saveWorkoutAsTemplate,
   updateSet,
-} from "@/app/(app)/workout/actions";
+} from "@/components/offline/actions";
 import { EmptyState } from "@/components/empty-state";
+import { usePendingOps } from "@/components/offline/sync";
+import { Field, TextInput } from "@/components/settings/field";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { WorkoutType } from "@/lib/calories";
+import { overlaySets, pendingIds } from "@/lib/offline-overlay";
+import { PR_KIND_LABEL, type ExerciseRecord, type PrKind } from "@/lib/prs";
 import { setSchema } from "@/lib/schemas/workouts";
+import type { TemplatePlan } from "@/lib/services/templates";
 import type { SetExercise, Workout } from "@/lib/services/workouts";
 import {
   describeSet,
+  formatNumber,
   fromDraft,
   nextSetPrefill,
   setKind,
@@ -34,6 +42,7 @@ import {
 } from "@/lib/workouts";
 import { BottomSheet } from "./bottom-sheet";
 import { ExercisePicker } from "./exercise-picker";
+import { RestTimerPill, useRestTimer } from "./rest-timer";
 import { RpeField, SetFields } from "./set-fields";
 import { WorkoutDetailsForm } from "./workout-details-form";
 
@@ -49,56 +58,89 @@ type Change = { type: "add"; set: UiSet } | { type: "update"; set: UiSet } | { t
 
 type PendingExercise = { exercise: SetExercise; last: SetValues | null };
 
+type CardData = { exercise: SetExercise; sets: UiSet[]; last: SetValues | null; planned: SetValues[] | null };
+
 function validate(values: SetValues): string | null {
   const parsed = setSchema.safeParse(values);
   return parsed.success ? null : (parsed.error.issues[0]?.message ?? "Check the values");
 }
 
-/** Workout screen (FR-GYM-2/3/4/8): exercise cards with set rows, add exercise, finish with RPE and kcal. */
+/**
+ * Workout screen (FR-GYM-2/3/4/5/6/7/8): exercise cards with set rows (planned rows when started from a
+ * template), PR badges, a rest timer after each logged set, add exercise, save as template, finish.
+ */
 export function WorkoutLogger({
   workout,
   sets,
   library,
   timeZone,
   hasWeight,
+  plan = null,
+  prsBySet = {},
+  records = {},
 }: {
   workout: Workout;
   sets: UiSet[];
   library: SetExercise[];
   timeZone: string;
   hasWeight: boolean;
+  plan?: TemplatePlan | null;
+  prsBySet?: Record<string, PrKind[]>;
+  records?: Record<string, ExerciseRecord>;
 }) {
   const router = useRouter();
-  const [optimisticSets, apply] = useOptimistic(sets, (state: UiSet[], change: Change) => {
+  const [created, setCreated] = useState<SetExercise[]>([]);
+  // Sets logged or edited offline stay visible until they sync.
+  const ops = usePendingOps();
+  const shownSets = useMemo(() => {
+    const exercises = new Map([...library, ...created].map((x) => [x.id, x]));
+    return overlaySets(sets, ops, workout.id, (values, exerciseId, setNo, op) => {
+      const exercise = exercises.get(exerciseId);
+      return exercise
+        ? ({ ...(values as SetValues), id: op.id, exercise_id: exerciseId, set_no: setNo, exercise } as UiSet)
+        : null;
+    });
+  }, [sets, ops, workout.id, library, created]);
+  const waiting = useMemo(() => pendingIds(ops), [ops]);
+  const [optimisticSets, apply] = useOptimistic(shownSets, (state: UiSet[], change: Change) => {
     if (change.type === "remove") return state.filter((s) => s.id !== change.id);
     if (change.type === "update") return state.map((s) => (s.id === change.set.id ? change.set : s));
     return [...state, change.set];
   });
   const [pendingExercises, setPendingExercises] = useState<PendingExercise[]>([]);
-  const [created, setCreated] = useState<SetExercise[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [editing, setEditing] = useState<UiSet | null>(null);
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const [dismissedPlan, setDismissedPlan] = useState<ReadonlySet<string>>(new Set());
+  const rest = useRestTimer();
   const finished = Boolean(workout.ended_at);
 
-  // Cards: exercises in the order of their first set, then exercises picked but not logged yet.
+  // Cards: template exercises in template order, then other exercises in the order of their first set, then
+  // exercises picked but not logged yet.
   const cards = useMemo(() => {
-    const order: { exercise: SetExercise; sets: UiSet[]; last: SetValues | null }[] = [];
-    const byId = new Map<string, (typeof order)[number]>();
+    const order: CardData[] = [];
+    const byId = new Map<string, CardData>();
+    for (const item of plan?.items ?? []) {
+      if (dismissedPlan.has(item.exercise.id)) continue;
+      const card: CardData = { exercise: item.exercise, sets: [], last: null, planned: item.sets };
+      byId.set(item.exercise.id, card);
+      order.push(card);
+    }
     for (const s of optimisticSets) {
       let card = byId.get(s.exercise_id);
       if (!card) {
-        card = { exercise: s.exercise, sets: [], last: null };
+        card = { exercise: s.exercise, sets: [], last: null, planned: null };
         byId.set(s.exercise_id, card);
         order.push(card);
       }
       card.sets.push(s);
     }
     for (const p of pendingExercises) {
-      if (!byId.has(p.exercise.id)) order.push({ exercise: p.exercise, sets: [], last: p.last });
+      if (!byId.has(p.exercise.id)) order.push({ exercise: p.exercise, sets: [], last: p.last, planned: null });
     }
     return order;
-  }, [optimisticSets, pendingExercises]);
+  }, [optimisticSets, pendingExercises, plan, dismissedPlan]);
 
   const fullLibrary = useMemo(() => {
     const ids = new Set(library.map((x) => x.id));
@@ -124,8 +166,21 @@ export function WorkoutLogger({
         type: "add",
         set: { ...values, id: `temp-${Date.now()}`, exercise_id: exercise.id, set_no: setNo, exercise, temp: true },
       });
+      if (!finished) rest.start();
       const result = await addSet({ workout_id: workout.id, exercise_id: exercise.id }, values);
-      if (!result.ok) toast.error(result.error);
+      if (!result.ok) {
+        toast.error(result.error);
+        return;
+      }
+      if (!result.queued && result.data.prs.length > 0) {
+        toast.success(`New PR: ${exercise.name}`, {
+          description: result.data.prs
+            .map((k) =>
+              k === "weight" ? `${PR_KIND_LABEL.weight} ${formatNumber(values.weight_kg)} kg` : PR_KIND_LABEL.e1rm,
+            )
+            .join(" · "),
+        });
+      }
     });
   }
 
@@ -198,11 +253,18 @@ export function WorkoutLogger({
                 exercise={card.exercise}
                 sets={card.sets}
                 last={card.last}
+                planned={card.planned}
+                record={records[card.exercise.id] ?? null}
+                prsBySet={prsBySet}
+                waiting={waiting}
                 onLog={logSet}
                 onEdit={setEditing}
                 onRemove={
                   card.sets.length === 0
-                    ? () => setPendingExercises((p) => p.filter((x) => x.exercise.id !== card.exercise.id))
+                    ? () => {
+                        setPendingExercises((p) => p.filter((x) => x.exercise.id !== card.exercise.id));
+                        setDismissedPlan((d) => new Set([...d, card.exercise.id]));
+                      }
                     : undefined
                 }
               />
@@ -215,8 +277,15 @@ export function WorkoutLogger({
         <Plus aria-hidden /> Add exercise
       </Button>
 
+      {optimisticSets.length > 0 && (
+        <Button variant="outline" className="h-11" onClick={() => setTemplateOpen(true)}>
+          <BookmarkPlus aria-hidden /> Save as template
+        </Button>
+      )}
+
       {!finished && (
-        <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-10 sm:bottom-4">
+        <div className="sticky bottom-[calc(5rem+env(safe-area-inset-bottom))] z-10 flex flex-col gap-2 sm:bottom-4">
+          <RestTimerPill timer={rest} />
           <Button className="h-12 w-full text-base shadow-lg" onClick={() => setDetailsOpen(true)}>
             <Flag aria-hidden /> Finish workout
           </Button>
@@ -252,6 +321,15 @@ export function WorkoutLogger({
           mode={finished ? "edit" : "finish"}
           onDone={() => setDetailsOpen(false)}
         />
+      </BottomSheet>
+
+      <BottomSheet
+        open={templateOpen}
+        onOpenChange={setTemplateOpen}
+        title="Save as template"
+        description="Saves these exercises with their number of sets and reps."
+      >
+        <SaveTemplateForm workoutId={workout.id} onDone={() => setTemplateOpen(false)} />
       </BottomSheet>
 
       <BottomSheet
@@ -329,6 +407,10 @@ function ExerciseCard({
   exercise,
   sets,
   last,
+  planned,
+  record,
+  prsBySet,
+  waiting,
   onLog,
   onEdit,
   onRemove,
@@ -336,6 +418,11 @@ function ExerciseCard({
   exercise: SetExercise;
   sets: UiSet[];
   last: SetValues | null;
+  planned: SetValues[] | null;
+  record: ExerciseRecord | null;
+  prsBySet: Record<string, PrKind[]>;
+  /** Ids of sets with a change queued offline. */
+  waiting: ReadonlySet<string>;
   onLog: (exercise: SetExercise, values: SetValues, setNo: number) => void;
   onEdit: (set: UiSet) => void;
   onRemove?: () => void;
@@ -343,17 +430,22 @@ function ExerciseCard({
   const kind = setKind(exercise.type);
   const id = useId();
   const previous = sets.at(-1) ?? null;
-  const [draft, setDraft] = useState<SetDraft>(() => toDraft(nextSetPrefill(kind, previous, last)));
+  const remaining = planned ? planned.slice(sets.length) : [];
+  const [draft, setDraft] = useState<SetDraft>(() => toDraft(nextSetPrefill(kind, remaining[0] ?? previous, last)));
   const [error, setError] = useState<string | null>(null);
 
-  function log() {
+  function log(values: SetValues) {
+    onLog(exercise, values, (previous?.set_no ?? 0) + 1);
+    // Next set: the next planned row, else this one (RPE is per set).
+    setDraft(toDraft(nextSetPrefill(kind, planned?.[sets.length + 1] ?? values, null)));
+  }
+
+  function logDraft() {
     const values = fromDraft(kind, draft);
     const problem = validate(values);
     if (problem) return setError(problem);
     setError(null);
-    onLog(exercise, values, (previous?.set_no ?? 0) + 1);
-    // Next set starts from this one (RPE is per set).
-    setDraft(toDraft(nextSetPrefill(kind, values, null)));
+    log(values);
   }
 
   return (
@@ -362,6 +454,15 @@ function ExerciseCard({
         <div className="min-w-0">
           <CardTitle className="truncate text-base">{exercise.name}</CardTitle>
           {exercise.muscle_group && <p className="truncate text-sm text-muted-foreground">{exercise.muscle_group}</p>}
+          {record?.weight && (
+            <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground" data-testid="exercise-record">
+              <Trophy className="size-3 shrink-0" aria-hidden />
+              <span className="truncate tabular-nums">
+                Best {formatNumber(record.weight.value)} kg
+                {record.e1rm && ` · e1RM ${formatNumber(record.e1rm.value)} kg`}
+              </span>
+            </p>
+          )}
         </div>
         {onRemove && (
           <Button variant="ghost" className="size-11 shrink-0" aria-label="Remove exercise" onClick={onRemove}>
@@ -387,10 +488,53 @@ function ExerciseCard({
                   <span className="min-w-0 flex-1 truncate tabular-nums" data-testid="set-summary">
                     {describeSet(kind, s)}
                   </span>
+                  {waiting.has(s.id) && (
+                    <span className="shrink-0 text-xs text-primary" data-testid="waiting-to-sync">
+                      Waiting to sync
+                    </span>
+                  )}
+                  {prsBySet[s.id] && (
+                    <Badge data-testid="pr-badge" title={prsBySet[s.id]!.map((k) => PR_KIND_LABEL[k]).join(", ")}>
+                      <Trophy aria-hidden /> PR
+                    </Badge>
+                  )}
                   <Pencil className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 </button>
               </li>
             ))}
+          </ol>
+        )}
+        {remaining.length > 0 && (
+          <ol className="flex flex-col gap-1" aria-label={`Planned sets of ${exercise.name}`}>
+            {remaining.map((values, i) => {
+              const setNo = sets.length + i + 1;
+              return (
+                <li
+                  key={setNo}
+                  className="flex min-h-11 items-center gap-3 rounded-lg border border-dashed border-foreground/15 pr-1 pl-2"
+                >
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-medium text-muted-foreground tabular-nums ring-1 ring-foreground/15">
+                    {setNo}
+                  </span>
+                  <span
+                    className="min-w-0 flex-1 truncate text-muted-foreground tabular-nums"
+                    data-testid="planned-set"
+                  >
+                    {describeSet(kind, values)}
+                  </span>
+                  {i === 0 && (
+                    <Button
+                      variant="secondary"
+                      className="h-11 shrink-0 px-3"
+                      aria-label={`Log set ${setNo}: ${describeSet(kind, values)}`}
+                      onClick={() => log(values)}
+                    >
+                      <Check aria-hidden /> Log
+                    </Button>
+                  )}
+                </li>
+              );
+            })}
           </ol>
         )}
         <SetFields idPrefix={id} kind={kind} draft={draft} onChange={setDraft} />
@@ -400,7 +544,7 @@ function ExerciseCard({
               <RpeField id={`${id}-rpe`} value={draft.rpe} onChange={(rpe) => setDraft({ ...draft, rpe })} />
             </div>
           )}
-          <Button className="h-11 flex-1" onClick={log}>
+          <Button className="h-11 flex-1" onClick={logDraft}>
             <Plus aria-hidden /> Add set
           </Button>
         </div>
@@ -409,7 +553,7 @@ function ExerciseCard({
             {error}
           </p>
         )}
-        {sets.length === 0 && last && (
+        {sets.length === 0 && !planned && last && (
           <p className="text-xs text-muted-foreground">Pre-filled from last time: {describeSet(kind, last)}</p>
         )}
       </CardContent>
@@ -458,6 +602,51 @@ function EditSetForm({
           Save
         </Button>
       </div>
+    </form>
+  );
+}
+
+function SaveTemplateForm({ workoutId, onDone }: { workoutId: string; onDone: () => void }) {
+  const [name, setName] = useState("");
+  const [error, setError] = useState<string>();
+  const [pending, setPending] = useState(false);
+  return (
+    <form
+      className="flex flex-col gap-4 pb-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!name.trim()) return setError("Enter a name");
+        setPending(true);
+        try {
+          const result = await saveWorkoutAsTemplate(workoutId, name);
+          if (!result.ok) {
+            setError(result.error);
+            toast.error(result.error);
+            return;
+          }
+          toast.success(`Saved template “${result.data.name}”`);
+          onDone();
+        } finally {
+          setPending(false);
+        }
+      }}
+    >
+      <Field id="template-name" label="Template name" error={error}>
+        <TextInput
+          id="template-name"
+          value={name}
+          placeholder="Push day"
+          maxLength={80}
+          autoFocus
+          onChange={(e) => {
+            setName(e.target.value);
+            setError(undefined);
+          }}
+        />
+      </Field>
+      <Button type="submit" className="h-11" disabled={pending}>
+        Save template
+      </Button>
     </form>
   );
 }

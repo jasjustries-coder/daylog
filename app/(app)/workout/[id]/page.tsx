@@ -12,7 +12,10 @@ import type { WorkoutType } from "@/lib/calories";
 import { getUserContext } from "@/lib/services/context";
 import { exercises } from "@/lib/services/libraries";
 import { getProfile } from "@/lib/services/profile";
+import { getWorkoutRecords } from "@/lib/services/records";
+import { getTemplatePlan, listTemplates } from "@/lib/services/templates";
 import { getBodyWeightKg, getWorkout, toSetValues } from "@/lib/services/workouts";
+import { templateOption } from "@/lib/templates";
 import { WORKOUT_TYPE_LABEL } from "@/lib/workouts";
 
 export const metadata: Metadata = { title: "Workout" };
@@ -35,20 +38,33 @@ export default function WorkoutPage({ params }: PageProps<"/workout/[id]">) {
 
 async function WorkoutView({ params }: { params: PageProps<"/workout/[id]">["params"] }) {
   const { id } = await params;
+  const ctx = await getUserContext();
   if (id === "new") {
+    const templates = await listTemplates(ctx);
     return (
       <>
-        <PageHeader title="Start workout" description="Pick a type; the clock starts now." />
-        <WorkoutTypePicker />
+        <PageHeader title="Start workout" description="Pick a template or a type; the clock starts now." />
+        <WorkoutTypePicker templates={templates.map(templateOption)} />
       </>
     );
   }
 
-  const ctx = await getUserContext();
   const detail = await getWorkout(ctx, id);
   if (!detail) notFound();
-  const [library, profile, weight] = await Promise.all([exercises.list(ctx), getProfile(ctx), getBodyWeightKg(ctx)]);
   const { workout, sets } = detail;
+  const loggedIds = [...new Set(sets.map((s) => s.exercise_id))];
+  const [library, profile, weight, plan, logged] = await Promise.all([
+    exercises.list(ctx),
+    getProfile(ctx),
+    getBodyWeightKg(ctx),
+    getTemplatePlan(ctx, workout),
+    getWorkoutRecords(ctx, loggedIds),
+  ]);
+  // Records of template exercises not logged yet in this workout.
+  const plannedIds = (plan?.items ?? []).map((i) => i.exercise.id).filter((id) => !loggedIds.includes(id));
+  const planned = plannedIds.length > 0 ? await getWorkoutRecords(ctx, plannedIds) : null;
+  const prsBySet = logged.prsBySet;
+  const records = { ...logged.records, ...planned?.records };
   const tz = profile.timezone;
   const time = (iso: string | null) =>
     iso
@@ -86,6 +102,9 @@ async function WorkoutView({ params }: { params: PageProps<"/workout/[id]">["par
         }))}
         timeZone={tz}
         hasWeight={weight != null}
+        plan={plan}
+        prsBySet={prsBySet}
+        records={records}
       />
     </>
   );

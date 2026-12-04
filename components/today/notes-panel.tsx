@@ -3,22 +3,17 @@
 import { startTransition, useOptimistic, useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { addNote, deleteNote, restoreNote, updateNote } from "@/app/(app)/_actions/daily";
+import { addNote, deleteNote, restoreNote, updateNote } from "@/components/offline/actions";
+import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { renderMarkdown } from "@/lib/markdown";
 import type { NoteEntityType } from "@/lib/schemas/daily";
 import type { Note } from "@/lib/services/journal";
 
 /** Markdown note body, rendered by the escaping renderer in lib/markdown.ts (no raw HTML gets through). */
 export function NoteBody({ body }: { body: string }) {
-  return (
-    <div
-      className="text-sm break-words [&_a]:text-primary [&_a]:underline [&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_p+p]:mt-2 [&_ul]:list-disc [&_ul]:pl-5"
-      dangerouslySetInnerHTML={{ __html: renderMarkdown(body) }}
-    />
-  );
+  return <Markdown text={body} />;
 }
 
 /** Markdown notes on a day or a task (FR-JRNL-1/3): add, edit, delete with a 5-second undo. */

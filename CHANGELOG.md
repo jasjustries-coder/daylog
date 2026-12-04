@@ -1,5 +1,370 @@
 # Changelog
 
+## Phase 3 — Full v1 (in progress)
+
+### Plan fixes (owner review: FR-PLAN-1/3/5, FR-GYM-5, FR-ANL-1)
+
+- Plan tomorrow: the empty card ("Nothing planned for tomorrow yet") has an "Add task" button and the whole card
+  opens the add sheet; with tasks, an "Add task" button sits under the list. The floating button stays on phones
+  and tablets (hidden on desktop, where the list button is in view). One shared sheet:
+  `components/plan/add-task-sheet.tsx`.
+- Timeline: every free 30-minute slot is a button ("Free slot 09:00–09:30"). Tap or click opens the add sheet at
+  that slot (start, start + 30, estimate 30). Slots sit under the blocks, so dragging a block never hits one. The
+  grid now shows with no timed tasks too. Keyboard: the slots are one tab stop; arrow keys, Home and End move
+  between them, Enter opens the sheet.
+- Add-task form: the grey "09:00 / 10:30 / 30" placeholders are gone ("--:--"). On Plan, a new task starts with
+  real values: the next free slot (`nextFreeSlot` in `lib/timeline.ts`: after the latest planned end, rounded up
+  to the half hour, 09:00 when nothing is timed, never past 23:30–24:00) and a 30-minute estimate. Until the end
+  is typed, it follows start + estimate (`impliedEnd`). "No time" clears all three for an untimed task; "Use
+  10:00–10:30" puts the slot back.
+- Gym: Start on a planned workout and the Start workout sheet's tiles ignore a second tap (disabled and
+  "Starting…" from the first tap). Server side, `startPlannedWorkout` converts only while the row is still
+  planned (one conditional update) and a repeat call returns the same workout id. `startWorkout` with a template
+  returns that template's workout when it is already in progress on the day instead of starting a duplicate.
+- Score: migration `20261204000001_plan_fixes.sql`. A day after the owner's today (profile timezone and day start
+  hour) or a 'planned' day with no activity scores null instead of 0. Activity = a task done/doing/skipped, a real
+  workout, eaten food, a habit done, or gym went/skipped. A status change (planned → in progress) rescores the
+  day. Today in progress and closed days score as before. The migration rescores existing planned and recent days.
+- Tests: unit `tests/unit/next-free-slot.test.ts`; RLS `tests/rls/plan-fixes.test.ts` (future/planned null, today
+  0 of 3, closed unchanged, concurrent and repeat planned start, template start while in progress);
+  `tests/rls/score.test.ts` moved its days from 2027 to 2021 (future days no longer score); Playwright
+  `planning.spec.ts` (empty-state or list add with default times saved, tap a free slot with the estimate moving
+  the end, keyboard slot, "No time") and `gym.spec.ts` (double-tap Start on a planned workout and on a template
+  starts one workout).
+
+#### Assumptions
+
+- Today's add task stays untimed by default (unplanned tasks happen now, a guessed slot would be wrong). It
+  shares the form, so it gets the new "--:--" placeholders and the "No time" button once a time is typed.
+- A template's workout already in progress today is reopened rather than duplicated, even minutes later. A
+  workout with no template has no server-side de-duplication: two different empty workouts on purpose stay
+  possible, and the buttons ignore double taps.
+- Free-slot buttons are 32 px tall (one 30-minute row) on phones; the floating and list buttons remain the 44 px
+  targets.
+- A past day still 'planned' with nothing logged now scores null; opening the app closes such days, and a
+  closed day scores as before.
+
+### Security review fixes (agent access)
+
+- `/api/mcp` accepts one JSON-RPC message per request (batches return 400), so every tool call counts against the
+  60-per-minute token limit.
+- Revoking or removing an agent token is one-way (database trigger); browser sessions can no longer hard-delete
+  tokens.
+- `getUserContext` also checks `OWNER_EMAIL`, beside `proxy.ts`, before any service call (including minting tokens).
+- Known gap: requests with an unknown token cost one database lookup each and are not rate-limited by IP.
+
+### Slice F — Offline write queue (PRD §6 "Offline", FR-MOB-7)
+
+- Logging actions work offline: task done/skip/undo, add unplanned task, timer start/stop, habit toggle and
+  amount, water +/−, body metrics, mood/energy, tracker values, workout set add/edit, meal create, meal item
+  add/edit/scale. Client components call them through `components/offline/actions.ts`: online they run the
+  normal server action; offline, when the request never reaches the server, or while older changes still wait,
+  they are stored in IndexedDB (`daylog-offline`) and replayed in order through the same server action.
+- Pure queue logic in `lib/offline-queue.ts` (FIFO by sequence, stop on the first transient failure, backoff
+  5 s → 5 min, network errors retry forever, server errors give up after 6 tries, validation/"no longer exists"
+  failures are dropped and listed in one toast). IndexedDB store in `lib/offline-store.ts`.
+- Idempotency: every logging call carries a client op id. Creates use it as the new row's id (task, time entry,
+  meal, meal item, set), so later queued edits can refer to rows the server has not seen yet. Successful ops are
+  recorded in `offline_ops` (migration `20261202000007_offline_queue.sql`, `record_offline_op()` prunes entries
+  older than 30 days); a replay of an op already applied returns the stored result instead of writing again.
+  `runLogged()` in `app/(app)/_actions/logged.ts` wraps the logging server actions (`lib/services/offline-ops.ts`).
+- Day attribution: a replay passes the tap time; "today" ops (add task, quick-add water, new meal) land on the
+  day the tap belongs to after the 04:00 rollover (`dayOfInstant`), task done keeps its `completed_at`, timer
+  start/stop keep their times (a stop is never before its start).
+- Pending UI: pure overlays (`lib/offline-overlay.ts`) fold queued ops over the server data in the task list,
+  running timer, habits, water, mood/energy, metrics, trackers, workout sets and meal items, so changes keep
+  showing instead of rolling back; tasks and sets say "Waiting to sync"; meals started offline show on Today.
+- One badge for everything waiting ("3 changes and 1 photo waiting", "Offline · …" while offline), bottom left;
+  tap syncs now. Sync runs on app load, `online` (backoff reset), returning to the foreground and every 30 s;
+  one tab replays at a time (Web Locks). The photo queue joins the same runner; a photo of a meal created
+  offline waits until that meal exists.
+- Settings, libraries, planning, notes, reflections, deletes/restores and other non-logging actions are online
+  only: offline they return "You're offline. This change needs a connection." as a normal error toast instead of
+  failing silently or throwing.
+- Service worker (v2): still network first for pages and never caches data requests. A cached page now also
+  caches every `/_next/static` file it references, and the page tells the worker about assets it loaded before
+  the worker took control, so Today and an open workout reload offline from the last cached copy and logging
+  works from there.
+- Tests: unit `tests/unit/offline-queue.test.ts` (ordering, idempotent enqueue, backoff, permanent vs transient,
+  day attribution around 04:00, overlays); RLS `tests/rls/offline-queue.test.ts` (replay adds water once, op lands
+  on the day it was made, creates keep the op id, timer stop clamp, `offline_ops` privacy); Playwright
+  `tests/e2e/offline.spec.ts` (task done + water + habit + set offline, offline reload, badge, sync, persisted once).
+
+#### Assumptions
+
+- Gym status (went/rest/skipped), notes, reflection, close day, time-entry edits, "add from My Foods/Open Food
+  Facts" and meal type/time edits are not in the owner's logging list, so they stay online only.
+- Only replays use the client's clock; a direct online call uses server time, and a client time in the future
+  is clamped to now.
+- A meal started offline stays on Today ("Waiting to sync") instead of opening `/meal/[id]`, which cannot load
+  offline; its items are added once back online.
+- Database errors other than constraint/data/permission errors are marked `retryable` in `dbFail`, so the queue
+  retries them instead of dropping the change.
+- Pages the device never opened while online cannot render offline (server components); they show the existing
+  `/offline` page. Opening or reloading a page offline uses its last cached copy (verified for Today and a
+  workout); in-app link taps offline depend on Next.js falling back to a full page load.
+
+### Slice G — search_foods agent tool and deterministic e2e (FR-FOOD-5, FR-AGT-2)
+
+- `search_foods` agent tool (read scope): My Foods first, then Open Food Facts, by name or barcode. Results give
+  kcal and grams with a `basis` (`serving` or `100g`); My Foods results carry `food_id` for `log_meal`.
+- `save_food` takes an optional `barcode`: the food is saved with `source = openfoodfacts`, and a barcode already
+  in My Foods is reused (`existed: true`).
+- e2e: one shared helper (`tests/e2e/server-actions.ts`) waits for the server action request the test itself
+  started, skipping the app's background actions (photo queue, deleted-photo sweep); optimistic gym sets are
+  waited on until saved; `networkidle` waits replaced with specific action waits; other timing fixes.
+
+#### Assumptions
+
+- Open Food Facts results are logged through `log_meal` as free values (totals) rather than a new item shape;
+  the tool description tells agents to multiply by the amount eaten.
+
+### Slice D — Insights (FR-ANL-2, FR-ANL-3, FR-ANL-4, FR-ANL-5)
+
+- FR-ANL-2: `/insights` range picker (7 days, 30 days, 90 days, 1 year, custom) kept in the URL
+  (`?range=7d|30d|90d|1y` or `?range=custom&from=&to=`); custom ranges are clamped to today and at most 731 days.
+- FR-ANL-3: charts for day score, task completion, hours by category, gym days per week with streaks, weekly
+  volume per muscle group (sets × reps × kg), calories in vs out with target line, protein vs target, weight with
+  a 7-day moving average, sleep vs mood; plus a PR timeline (heaviest weight and Epley 1RM = kg × (1 + reps/30)).
+- FR-ANL-4: "What works" panel comparing average day score and mood on days with vs without each factor (gym
+  day, slept ≥ 7 h, planned the night before, protein target hit, each day tag, each yes/no tracker), with sample
+  sizes, only factors with ≥ 5 days on each side, labelled "Correlation, not cause."
+- FR-ANL-5: most-skipped tasks (by title, case-insensitive) and most common skip reasons.
+- Migration `20261202000004_insights.sql`: `get_insights(p_user_id, p_from, p_to)` security-invoker SQL function
+  returning every aggregate as JSON (one round trip; the screen uses two with the profile read).
+- Service `getInsights(ctx, { from, to })` in `lib/services/insights.ts` returns numbers only (for the MCP
+  `get_insights` tool). Pure helpers in `lib/insights.ts` with unit tests; DB tests in `tests/rls/insights.test.ts`;
+  Playwright `tests/e2e/insights.spec.ts`.
+- Charts use shadcn's chart component (Recharts), loaded through `next/dynamic` only on Insights; tap tooltips on
+  touch screens, fewer axis labels on phones, two-column grid from 1024 px, empty states per chart and for ranges
+  with fewer than three logged days.
+
+#### Assumptions
+
+- Sleep logged on a day is the night before it, so "sleep vs next-day mood" and "slept ≥ 7 h" pair a day's sleep
+  with that same day's mood and score.
+- Gym day = `gym_status = 'went'` or a logged (not planned) workout. Streak counts consecutive gym days; planned
+  rest days keep a streak without adding to it; skipped or unlogged days break it, except the last day of the
+  range while it is still unlogged. Streaks are computed within the selected range.
+- "Planned the night before" = at least one task on the day created before the day started (day start hour in the
+  profile timezone). "Protein target hit" only counts days with food logged and a protein target set.
+- Factor universe: days with a score or a mood. Tags compare tagged days with all other days; yes/no trackers
+  compare explicit yes with explicit no (unlogged days are left out).
+- A PR is a day whose best weight or best Epley 1RM for an exercise beats every earlier day; the first session of
+  an exercise is a baseline, not a record. "Calories out" is kcal burned in logged workouts (no BMR).
+
+### Slice A — Planning (FR-PLAN-3/4/5/6, FR-TASK-5)
+
+- FR-PLAN-3: Plan tomorrow → Workout: pick a workout template (a planned `workouts` row, `is_planned = true`,
+  type from the template's most common exercise type) or "Rest day" (`days.gym_status = rest_day`); tap again or
+  "Clear plan" to clear. Today's Gym card shows the planned workout with "Start": it becomes the real workout
+  (`is_planned = false`, `started_at = now`, template kept) and opens the logger.
+- FR-PLAN-4: Plan tomorrow → Meals: tap My Foods items into a planned meal per type (one serving each, values
+  copied), remove with undo; planned kcal and protein against targets. Today's Food card lists planned meals as
+  "not counted". Score, `daily_summary` and Today's totals already skip `is_planned` rows (checked, unchanged).
+- FR-PLAN-5: Plan tomorrow → Timeline: 30-minute grid, timed tasks as blocks (overlaps side by side). Phones and
+  tablets tap a block to edit it; desktop (≥ 1024 px, mouse) drags a block to move it or its bottom edge to
+  resize (15-minute snap), optimistic with rollback. On desktop the timeline sits beside the lists.
+- FR-PLAN-6: Settings → Recurring tasks: daily, weekdays or weekly on chosen days, optional start and estimate,
+  pause, delete with undo. `ensure_day` already inserts tasks from active rules once, on day creation (verified,
+  no migration needed).
+- FR-TASK-5: plan vs actual per task (planned minutes vs tracked minutes, planned start vs first time-entry
+  start, "20m late / early / on time") in Today's task sheet and on the Day view.
+- Services `lib/services/{planning,recurring}.ts`, schemas `lib/schemas/planning.ts`, pure helpers
+  `lib/{timeline,recurrence,plan-actual,planning}.ts` with unit tests; Playwright `tests/e2e/planning.spec.ts`.
+
+#### Assumptions
+
+- Planning (workout, meals, timeline) is for tomorrow only, matching the "Plan tomorrow" screen.
+- One planned workout per day: picking another template replaces it; a template and a rest day exclude each
+  other. Starting a planned workout sets the gym status to "went" only when none was set.
+- A rule saved after tomorrow's day already exists is added to tomorrow once (if the weekday matches and the day
+  has never had a task from that rule, deleted ones included); today is never changed. Deleting or pausing a rule
+  keeps tasks already created.
+- Timeline blocks without an end last the estimate, else 30 minutes; blocks stop at midnight (stored as 23:59).
+  Tasks after midnight but before the day start hour show at the top of the grid.
+- Plan vs actual counts finished time entries only; a running timer shows as "+ running".
+- Planned meals are not copied into eaten meals; the owner logs what was actually eaten as usual.
+
+### Slice C — Journal, habits, trackers, History (FR-JRNL-3/4/5, FR-HAB-2/3, FR-HIST-3/4/5)
+
+- FR-JRNL-4: tags on days, tasks and notes (`lib/services/tags.ts`): chip input with autocomplete that creates tags
+  on the fly ("#Deep Work" → `deep-work`), on Reflect (day tags), in the task sheet and in the Day view edit mode;
+  removing a tag has a 5-second undo. Settings → Tags lists tags with use counts, renames and deletes with undo.
+- FR-JRNL-5: "What worked" / "What didn't" verdicts on Reflect and in the Day view edit mode; shown on the Day view.
+- FR-JRNL-3: reflections, verdicts, day notes, workout notes and meal notes on the Day view render through the safe
+  Markdown renderer (`components/markdown.tsx` over `lib/markdown.ts`).
+- FR-HAB-2: a habit whose target starts with a number ("20 min") is numeric: its Today chip opens a sheet to log
+  the amount (or "Done" = the target) and shows progress ("15 / 20 min"); done when value ≥ target
+  (`setHabitValue`). Other habits stay yes/no toggles. The Day view shows progress.
+- FR-HAB-3: custom trackers (number + unit, yes/no, 1–5, text, duration in minutes) in Settings → Trackers; a Today
+  "Trackers" card with one quick control each (taps save at once, numbers and text on Enter/blur, optimistic with
+  rollback toast); values on the Day view. Services `listTrackers`, `listTrackerValues`,
+  `setTrackerValue(ctx, { trackerId, dayId | date, value })` for MCP and Insights.
+- FR-HIST-3: full-text search (`search(ctx, { q, filters })` over SQL `search_history`) across task titles, notes,
+  reflections and verdicts, meal notes and meal item names, using `websearch_to_tsquery('simple', …)` with GIN
+  expression indexes; results grouped by date with `ts_headline` snippets, highlighted without rendering HTML.
+- FR-HIST-4: History filters (tag, gym yes/no, mood range, date range) in the URL; matching days get a dot and the
+  rest fade on the calendar, month navigation keeps the filters, and without search text the matching days are
+  listed (SQL `history_filter_days`, service `filterDays`).
+- FR-HIST-5: `/history/photos`, meal photos by date for one month per page with signed thumbnail URLs, lazy
+  images and tap-to-open meal.
+- Migration `20261202000003_journal_history.sql`; RLS test for the two new functions; unit tests in
+  `tests/unit/journal-history.test.ts`; Playwright `tests/e2e/journal-history.spec.ts`.
+
+#### Assumptions
+
+- Search uses GIN expression indexes instead of stored tsvector columns, so `select *` payloads stay small; the
+  existing `notes.search` (english) column is left as is.
+- A tag filter matches a day when the day, one of its tasks, or a note on the day or on one of its tasks has the
+  tag. "Gym yes" means status "went" or a logged (not planned) workout.
+- Tags are stored lower case with words joined by "-". Re-creating a deleted tag starts it with no links; renaming
+  onto an existing name is refused. Notes can be tagged through the service (and MCP); there is no note tag UI.
+- Numeric habit targets come from the free-text target's leading number; toggling such a habit is replaced by
+  logging an amount. Habit values are not part of the day score beyond the existing done flag.
+- Tracker values of deleted trackers are hidden; paused trackers still show logged values on the Day view.
+  Writing a tracker value for a past date without a day row creates that day as closed (as the Day view edit does).
+- Search returns at most 50 hits (newest dates first); the matching-days list shows the newest 60.
+- The workout logger screen still shows workout notes as plain text (left to the gym slice to avoid conflicts);
+  the Day view renders them as Markdown.
+
+### Slice E2 — Agent tools for Phase 3 features (FR-AGT-2/3/4/8)
+
+- New tools in the registry (so MCP, REST and OpenAPI all get them): `search` (read, over `search` from slice C,
+  date/tag/gym/mood filters, snippets with matches in `**bold**`), `get_insights` (read, over `getInsights`, range
+  checked in the tool so a bad range is a 400), `list_trackers` (read, trackers with their value on a date) and
+  `set_tracker_value` (write, tracker by name or id, value checked against the tracker type, audited with undo:
+  a new value is soft-deleted, a changed one restored). `tracker_values` joins the audit tables and Agent activity
+  wording ("1 tracker value").
+- `plan_day` now also plans a workout (`workout_template` / `workout_template_id`, or `rest_day: true`) and meals
+  from My Foods (`meals: [{ type, food | food_id }]`) through slice A's `planWorkout` / `addPlannedMealItem`;
+  tasks became optional (at least one of tasks, workout or meals). Names are resolved before anything is written;
+  undo restores the previous planned workout and gym status and removes the planned meal items and new meals.
+- SQL review for the agent (service-role) context: `search_history`, `history_filter_days` and `get_insights` are
+  security invoker, never read `auth.uid()`, and filter every table (or join through a row) by `p_user_id`; a
+  browser session passing another id gets nothing (RLS), a service-role caller only the given id. No migration
+  needed (`20261202000006_agent_tools.sql` not created). `setTrackerValue`, `planWorkout` and
+  `addPlannedMealItem` set `user_id` explicitly, so column defaults on `auth.uid()` are not relied on.
+- `search_foods` stays a TODO stub until the Open Food Facts slice lands.
+- Tests: unit schemas for the new tools and the snippet helper (`agent-tools.test.ts`); RLS
+  (`tests/rls/agent.test.ts`): the three p_user_id functions from another browser session and from the service
+  role, search/insights isolation, tracker value create/update + undo, plan_day workout/rest/meals + undo;
+  Playwright `agent-access.spec.ts` adds search (REST), get_insights (MCP), set_tracker_value (MCP) + undo in Agent
+  activity.
+
+#### Assumptions
+
+- Trackers, workout templates and My Foods items are matched by exact name, case-insensitive; unknown names fail
+  with the list of choices (My Foods lists the first 30).
+- `plan_day` meals add one serving per entry (as the Plan tomorrow screen does); repeat an entry for two servings.
+- `set_tracker_value` defaults to today and refuses future dates (as the service does); writing a past date without
+  a day row creates that day closed, and that day row is not undone.
+
+### Slice E — Agent access core (FR-AGT-1–8)
+
+- FR-AGT-1: More → Agent access creates tokens (`dl_` + 32 random bytes, base64url) with a name, read or read & write
+  scope and optional expiry (7/30/90/365 days). The token is shown once with a copy button and the
+  `claude mcp add` command; only its SHA-256 hash and a 6-character prefix are stored. List shows created, last used,
+  expires and revoked/expired state; revoke takes effect on the next request.
+- FR-AGT-2: stateless Streamable HTTP MCP server at `/api/mcp` with the official `@modelcontextprotocol/sdk`
+  (`WebStandardStreamableHTTPServerTransport`, JSON responses, a new server per request). GET/DELETE answer 405.
+- FR-AGT-3: `POST /api/v1/<tool>` mirrors every MCP tool with the same Zod schemas; `GET /api/v1` lists the tools for
+  a token; `GET /api/v1/openapi.json` is OpenAPI 3.1 generated from the schemas with `z.toJSONSchema`.
+- FR-AGT-4: one registry (`lib/agent/tools/*`: name, description, Zod input, example, scope, handler) drives MCP, REST
+  and OpenAPI; handlers call `lib/services/*`. Bearer auth hashes the token, looks it up with the server-only
+  service-role client and builds a `ServiceContext` for the owner. New `ensure_day_for(user_id, date)` runs
+  `ensure_day` for that user: a browser session may only pass its own id, the service role any owner id (the JWT
+  claims are switched for the call only). `ensureDay()` now always calls it, so UI and agents share one path.
+- Tools in this slice: `get_day`, `list_days`, `plan_day` (tasks), `add_task`, `update_task`, `delete_task`,
+  `start_timer`, `stop_timer`, `log_time_entry`, `log_workout`, `update_workout`, `log_meal`, `update_meal`,
+  `save_food`, `log_metrics`, `write_reflection`, `add_note`, `get_photo_upload_url`, `export_data`. TODO stubs (not
+  registered): `search`, `get_insights`, `search_foods`, `set_tracker_value`.
+- FR-AGT-5: read tokens get 403 on write tools (MCP: tool error with the same message).
+- FR-AGT-6: every agent write is stored in `agent_audit_log` server-side (input with secrets redacted, affected rows,
+  previous values). More → Agent activity lists it with one-tap Undo (creates → soft delete, updates → previous
+  values) for 7 days and Restore for agent deletes (soft) for 30 days. Undo runs through the owner's session, so RLS
+  and the score triggers apply.
+- FR-AGT-7: 60 requests/minute per token counted in Postgres (`private.agent_rate_limits`,
+  `agent_rate_hit()`, also stamps `last_used_at`), `429` + `Retry-After` and `RateLimit-*` headers; 1 MB body cap
+  (`413`). Meal photos go through `get_photo_upload_url` (signed upload URL + photo row).
+- FR-AGT-8: descriptions state units (kg, kcal, grams, minutes), dates `YYYY-MM-DD` in the owner's time zone and
+  24-hour `HH:MM`; each tool carries one example input (in the description, JSON Schema `examples` and OpenAPI).
+- `/api/v1` and `/api/mcp` skip the cookie-session proxy; they accept bearer tokens only. CSP unchanged.
+- Hardening found by the new tests: with the service-role client RLS cannot catch a foreign id, so `createTask` now
+  checks the day and category belong to the caller, `updateTask` the category, and `addSet` the exercise
+  (`lib/services/ownership.ts`).
+- Service additions reused by tools: `listDaySummaries`, `ensureLoggableDay`, `getTask`, optional `date` on
+  `startWorkout` / `createMeal` (back-filling), `createPhotoUpload`, `exportAllData` (`lib/services/export.ts`).
+- Migration `20261202000005_agent_access.sql`; docs in `docs/AGENTS.md`.
+- Tests: unit (`agent.test.ts`, `agent-tools.test.ts`: token format/hash/bearer/scope, redaction, rate window and
+  headers, body cap, undo plan and windows, registry examples and JSON Schemas), RLS (`tests/rls/agent.test.ts`:
+  browser cannot read hashes or write the audit log, `ensure_day_for` rules, 61st request refused, agent context
+  cannot touch another user's rows, audited write + undo, delete + restore, photo upload, export), Playwright
+  `agent-access.spec.ts` (token in Settings → REST → MCP initialize/tools/list/tools/call → read-only 403 → undo →
+  revoke → 401).
+
+#### Assumptions
+
+- REST shape: one `POST /api/v1/<tool_name>` per tool with the tool's JSON input (simplest exact mirror of MCP),
+  rather than resource-style paths. The OpenAPI spec is public (no data); every tool call needs a bearer token.
+- `token_prefix` is the first 6 characters (`dl_` + 3), as the PRD says.
+- Dates default to today in the owner's time zone; `plan_day` defaults to tomorrow and refuses past dates.
+  Logging tools refuse future dates. Past-date `log_workout` needs start and end; past-date `log_meal` needs a time.
+- `add_task` on today is unplanned unless `unplanned: false`; on other dates it is planned.
+- Set durations are given in minutes (stored as seconds); new exercise names are added to the library with the
+  type's default MET.
+- `get_photo_upload_url` supports meal photos (WebP/JPEG), registers the row straight away without a thumbnail (the
+  UI falls back to the full image) and the URL lives 2 hours (Supabase's fixed signed-upload lifetime).
+- `export_data` includes soft-deleted rows, token metadata (never hashes) and the audit log; no photo files.
+- Undo never writes back `id`, `user_id`, timestamps, generated columns or `score` (triggers recompute it). The
+  `days.status` change from planned to in progress and `foods.use_count` bumps are not reverted.
+- A failed audit insert is logged server-side but does not fail the already-saved write.
+- Other slices' SQL helpers that rely on `auth.uid()` (e.g. search, add water) will need the same treatment as
+  `ensure_day_for` before their agent tools are registered.
+
+### Slice B — Gym and food extras (FR-GYM-5/6/7, FR-FOOD-5/6, FR-MOB-6)
+
+- FR-GYM-5: workout templates in Settings → Templates (name, ordered exercises with default sets and reps; edit
+  replaces the items; soft delete with undo); "Save as template" on `/workout/[id]`; "From a template" on the Today
+  gym sheet and `/workout/new`. A workout started from a template keeps `template_id` and shows each template
+  exercise with planned set rows pre-filled from the last workout that logged it (set 1 ← set 1 …); one tap logs a
+  planned row. Services: `lib/services/templates.ts`; pure helpers `lib/templates.ts`.
+- FR-GYM-6 / FR-MOB-6: rest timer pill above "Finish workout", started by logging a set; 90 s default, ±15 s,
+  remembered per device (`localStorage`); at zero `navigator.vibrate` (ignored on iOS) and a short Web Audio beep.
+- FR-GYM-7: personal records (heaviest weight, best Epley e1RM) computed from sets on read (`lib/prs.ts`,
+  `lib/services/records.ts`): "New PR" toast when a set breaks one, PR badge on the set, best weight / e1RM on each
+  exercise card, and a "Personal records" list in Settings → Exercises. `listPersonalRecords(ctx, { from, to })`
+  returns dated PR events for Insights; `addSet` now also returns `prs`.
+- FR-FOOD-5: "Search foods or barcode" on the meal screen: name search and a typed barcode lookup, My Foods first,
+  then Open Food Facts (`searchFoods(ctx, query)` in `lib/services/food-search.ts`, server-side only, User-Agent
+  `Daylog/1.0 (personal app)`, 8 s timeout, friendly errors). Results say "Per serving (…)" or "Per 100 g", can be
+  added to the meal or saved to My Foods (`source = 'openfoodfacts'`, `barcode`; an already saved barcode is
+  reused). `OFF_BASE_URL` overrides the API origin; e2e points it at `tests/e2e/off-fixture-server.mjs`. The CSP
+  is unchanged (the browser never calls Open Food Facts).
+- FR-FOOD-6: water row on Today's Food card (+250 ml, − 250 ml, optimistic with rollback toast, progress against
+  `profiles.water_target_ml`, already in Settings → Profile); quick add → Water logs 250 ml in two taps with Undo.
+  Migration `20261202000002_gym_food.sql`: `add_water(day_id, delta)` (atomic, never below 0, security invoker)
+  and two partial indexes (sets by exercise, foods by barcode).
+- Tests: unit tests for PRs, templates, Open Food Facts conversion (fixture JSON in `tests/fixtures/`), rest timer
+  and water; RLS test for `add_water`; Playwright `gym-extras.spec.ts` and `food-extras.spec.ts`.
+
+#### Assumptions
+
+- PRs need a baseline: the first workout of an exercise sets it without PR events; later a set is a PR when it
+  beats (not ties) every earlier set of that exercise, including earlier sets of the same workout. Only sets with a
+  weight > 0 and reps ≥ 1 count; planned and deleted workouts are ignored. Order is the workout's day, then when
+  the set was logged.
+- Starting from a template uses the strength type when the template has a strength exercise, else the type of its
+  first exercise. Planned rows: the template's set count (else last time's, else 3); last-used values win over the
+  template reps. Removing a template exercise from the workout screen hides it for that visit only.
+- "Save as template" stores each exercise's number of sets and its last reps.
+- The rest timer runs only on workouts in progress; ±15 s changes the current countdown and the remembered length
+  (15 s–10 min). "Rest over" stays 20 s.
+- Open Food Facts values are per serving when the product lists both kcal and protein per serving, else per 100 g
+  (kJ converted when kcal is missing). Items are added as quantity 1 of that amount. Name search uses
+  `/cgi/search.pl` (the v2 API has no full-text search).
+- Water is a single +250 ml step; the Today water row is not part of the day score.
+
 ## Phase 2 — Daily loop (in progress)
 
 Foundation slice:

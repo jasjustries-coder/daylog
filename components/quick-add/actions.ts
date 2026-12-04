@@ -1,6 +1,6 @@
-import { Activity, Camera, Dumbbell, ListTodo, NotebookPen, type LucideIcon } from "lucide-react";
+import { Activity, Camera, Droplet, Dumbbell, ListTodo, NotebookPen, type LucideIcon } from "lucide-react";
 
-export type QuickAddId = "task" | "meal" | "workout" | "note" | "metric";
+export type QuickAddId = "task" | "meal" | "water" | "workout" | "note" | "metric";
 
 /**
  * Entries of the Today quick-add sheet (PRD §6). Feature slices plug in by pointing `href` at their
@@ -18,6 +18,8 @@ export type QuickAddAction = {
 export const QUICK_ADD_ACTIONS: readonly QuickAddAction[] = [
   { id: "task", label: "Task", description: "Add an unplanned task", icon: ListTodo, href: "/?add=task", ready: true },
   { id: "meal", label: "Meal", description: "Camera first, then items", icon: Camera, href: "/#food", ready: true },
+  // One tap logs a glass (FR-FOOD-6); the sheet runs it in place instead of navigating.
+  { id: "water", label: "Water", description: "Add 250 ml", icon: Droplet, href: "/#food", ready: true },
   {
     id: "workout",
     label: "Workout",

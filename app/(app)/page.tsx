@@ -8,6 +8,7 @@ import { MealsStrip } from "@/components/today/meals-strip";
 import { MetricsCard } from "@/components/today/metrics-card";
 import { MoodEnergy } from "@/components/today/mood-energy";
 import { TaskList } from "@/components/today/task-list";
+import { TrackersCard } from "@/components/today/trackers-card";
 import type { TodaySectionProps } from "@/components/today/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getUserContext } from "@/lib/services/context";
@@ -43,6 +44,7 @@ async function Today() {
         </div>
         <div className="flex flex-col gap-4 sm:col-span-2 lg:col-span-1">
           <HabitsRow {...props} />
+          <TrackersCard {...props} />
           <MetricsCard {...props} />
           <MoodEnergy {...props} />
           <CloseDay {...props} />
@@ -62,7 +64,7 @@ function TodaySkeleton() {
         </div>
         <Skeleton className="size-14 rounded-full" />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <Skeleton className="h-48 rounded-xl" />
         <Skeleton className="h-48 rounded-xl" />
         <Skeleton className="h-48 rounded-xl" />

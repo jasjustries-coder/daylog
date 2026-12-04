@@ -10,7 +10,7 @@ const status = JSON.parse(execSync("pnpm exec supabase status -o json", { encodi
 export const API_URL = status.API_URL!;
 export const DB_URL = status.DB_URL!;
 export const PUBLISHABLE = status.PUBLISHABLE_KEY ?? status.ANON_KEY!;
-const SECRET = status.SECRET_KEY ?? status.SERVICE_ROLE_KEY!;
+export const SECRET = status.SECRET_KEY ?? status.SERVICE_ROLE_KEY!;
 if (!/127\.0\.0\.1|localhost/.test(API_URL)) throw new Error("RLS tests must run against the local stack");
 
 const noSession = { auth: { persistSession: false, autoRefreshToken: false } };

@@ -3,32 +3,44 @@
 import { startTransition, useOptimistic, useState } from "react";
 import { CalendarPlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { addTomorrowTask, deleteTask, restoreTask, updateTask } from "@/app/(app)/_actions/daily";
+import { deleteTask, restoreTask, updateTask } from "@/components/offline/actions";
 import { EmptyState } from "@/components/empty-state";
+import { AddTomorrowTaskSheet } from "@/components/plan/add-task-sheet";
 import { FormSheet } from "@/components/today/form-sheet";
 import { TaskForm, type CategoryOption } from "@/components/today/task-form";
 import { Button } from "@/components/ui/button";
 import type { Task } from "@/lib/services/tasks";
 import { PRIORITY_LABEL, sortTasks } from "@/lib/tasks";
 import { dbTimeToHm, formatDuration } from "@/lib/time";
+import { nextFreeSlot, slotDefaults, type SlotDefaults } from "@/lib/timeline";
 import { cn } from "@/lib/utils";
 
 type Change = { type: "remove"; id: string } | { type: "add"; task: Task };
 
-/** Tomorrow's planned tasks (FR-PLAN-1): add in a bottom sheet, edit, delete with a 5-second undo. */
+/**
+ * Tomorrow's planned tasks (FR-PLAN-1): add in a bottom sheet (from the empty state, the button under the list
+ * or the floating button on phones) with the next free slot as default times, edit, delete with a 5-second undo.
+ */
 export function TomorrowPlan({ tasks, categories }: { tasks: Task[]; categories: CategoryOption[] }) {
   const [optimistic, apply] = useOptimistic(tasks, (state: Task[], change: Change) =>
     change.type === "remove" ? state.filter((t) => t.id !== change.id) : [...state, change.task],
   );
   const [editing, setEditing] = useState<Task | null>(null);
   const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState<SlotDefaults | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
   const categoryById = new Map(categories.map((c) => [c.id, c]));
   const sorted = sortTasks(optimistic);
   const estTotal = sorted.reduce((sum, t) => sum + (t.est_minutes ?? 0), 0);
 
-  function openEditor(task: Task | null) {
+  function openEditor(task: Task) {
     setEditing(task);
     setOpen(true);
+  }
+
+  function openAdd() {
+    setAdding(slotDefaults(nextFreeSlot(optimistic)));
+    setAddOpen(true);
   }
 
   function remove(task: Task) {
@@ -57,11 +69,28 @@ export function TomorrowPlan({ tasks, categories }: { tasks: Task[]; categories:
   return (
     <div className="flex flex-col gap-3">
       {sorted.length === 0 ? (
-        <EmptyState
-          icon={CalendarPlus}
-          title="Nothing planned for tomorrow yet"
-          description="Add 3–5 tasks with a time and a category. It takes two minutes."
-        />
+        // The whole card opens the add sheet; the button inside is the keyboard and screen-reader target.
+        <div
+          className="cursor-pointer rounded-xl transition-colors hover:bg-muted/50"
+          data-testid="plan-empty"
+          onClick={openAdd}
+        >
+          <EmptyState
+            icon={CalendarPlus}
+            title="Nothing planned for tomorrow yet"
+            description="Add 3–5 tasks with a time and a category. It takes two minutes."
+          >
+            <Button
+              className="mt-1 h-11 px-4"
+              onClick={(e) => {
+                e.stopPropagation();
+                openAdd();
+              }}
+            >
+              <Plus aria-hidden /> Add task
+            </Button>
+          </EmptyState>
+        </div>
       ) : (
         <>
           <p className="text-sm text-muted-foreground">
@@ -122,31 +151,38 @@ export function TomorrowPlan({ tasks, categories }: { tasks: Task[]; categories:
               );
             })}
           </ul>
+          <Button variant="outline" className="h-11" onClick={openAdd}>
+            <Plus aria-hidden /> Add task
+          </Button>
         </>
       )}
-      {/* Main action in thumb reach (FR-MOB-4): floats above the tab bar on phones. */}
+      {/* Main action in thumb reach on phones and tablets (FR-MOB-4): floats above the tab bar. */}
       <Button
         className={cn(
-          "fixed right-[max(1rem,env(safe-area-inset-right))] z-40 h-14 rounded-full px-5 text-base shadow-lg",
+          "fixed right-[max(1rem,env(safe-area-inset-right))] z-40 h-14 rounded-full px-5 text-base shadow-lg lg:hidden",
           "bottom-[calc(4.75rem+env(safe-area-inset-bottom))] sm:bottom-[max(1.5rem,env(safe-area-inset-bottom))]",
         )}
-        onClick={() => openEditor(null)}
+        data-testid="plan-add-fab"
+        onClick={openAdd}
       >
         <Plus className="size-5" aria-hidden /> Add task
       </Button>
-      <FormSheet open={open} onOpenChange={setOpen} title={editing ? "Edit task" : "Add a task for tomorrow"}>
-        <TaskForm
-          key={editing?.id ?? "new"}
-          idPrefix="plan"
-          categories={categories}
-          initial={editing}
-          submitLabel={editing ? "Save changes" : "Add task"}
-          onSubmit={(input) => (editing ? updateTask(editing.id, input) : addTomorrowTask(input))}
-          onSaved={() => {
-            setOpen(false);
-            toast.success(editing ? "Task saved" : "Task added");
-          }}
-        />
+      <AddTomorrowTaskSheet open={addOpen} onOpenChange={setAddOpen} categories={categories} defaults={adding} />
+      <FormSheet open={open} onOpenChange={setOpen} title="Edit task">
+        {editing && (
+          <TaskForm
+            key={editing.id}
+            idPrefix="plan-edit"
+            categories={categories}
+            initial={editing}
+            submitLabel="Save changes"
+            onSubmit={(input) => updateTask(editing.id, input)}
+            onSaved={() => {
+              setOpen(false);
+              toast.success("Task saved");
+            }}
+          />
+        )}
       </FormSheet>
     </div>
   );

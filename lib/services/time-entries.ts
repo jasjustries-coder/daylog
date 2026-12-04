@@ -39,28 +39,47 @@ export async function listTimeEntries(ctx: ServiceContext, dayId: string): Promi
   return data ?? [];
 }
 
-async function stopRunning(ctx: ServiceContext): Promise<Result<TimeEntry | null>> {
-  const { data, error } = await ctx.db
+/** Stops the running timer at `at` (a queued stop uses the time it was tapped), never before it started. */
+async function stopRunning(ctx: ServiceContext, at: Date = new Date()): Promise<Result<TimeEntry | null>> {
+  const running = await ctx.db
     .from("time_entries")
-    .update({ ended_at: new Date().toISOString() })
+    .select("id, started_at")
     .eq("user_id", ctx.userId)
     .is("ended_at", null)
-    .is("deleted_at", null)
-    .select("*");
-  if (error) return dbFail(error, "Could not stop the timer.");
-  return ok(data?.[0] ?? null);
+    .is("deleted_at", null);
+  if (running.error) return dbFail(running.error, "Could not stop the timer.");
+  let stopped: TimeEntry | null = null;
+  for (const entry of running.data ?? []) {
+    const end = new Date(Math.max(at.getTime(), new Date(entry.started_at).getTime()));
+    const { data, error } = await ctx.db
+      .from("time_entries")
+      .update({ ended_at: end.toISOString() })
+      .eq("id", entry.id)
+      .eq("user_id", ctx.userId)
+      .is("ended_at", null)
+      .select("*")
+      .maybeSingle();
+    if (error) return dbFail(error, "Could not stop the timer.");
+    stopped ??= data;
+  }
+  return ok(stopped);
 }
 
 /** Stops the running timer, if any (FR-TASK-3). */
-export async function stopTimer(ctx: ServiceContext): Promise<Result<TimeEntry | null>> {
-  return stopRunning(ctx);
+export async function stopTimer(ctx: ServiceContext, opts: { at?: Date } = {}): Promise<Result<TimeEntry | null>> {
+  return stopRunning(ctx, opts.at);
 }
 
 /**
  * Starts a timer on a task (FR-TASK-3). Only one runs at a time: the current one is stopped first, and the
  * partial unique index catches a race, in which case it stops and retries once. The task becomes `doing`.
  */
-export async function startTimer(ctx: ServiceContext, taskId: unknown): Promise<Result<TimeEntry>> {
+export async function startTimer(
+  ctx: ServiceContext,
+  taskId: unknown,
+  opts: { at?: Date; id?: string } = {},
+): Promise<Result<TimeEntry>> {
+  const at = opts.at ?? new Date();
   const idParsed = idSchema.safeParse(taskId);
   if (!idParsed.success) return fail("Unknown task");
   const { data: task, error: taskError } = await ctx.db
@@ -74,11 +93,17 @@ export async function startTimer(ctx: ServiceContext, taskId: unknown): Promise<
   if (!task) return fail("That task no longer exists.");
 
   for (let attempt = 0; attempt < 2; attempt++) {
-    const stopped = await stopRunning(ctx);
+    const stopped = await stopRunning(ctx, at);
     if (!stopped.ok) return stopped;
     const { data, error } = await ctx.db
       .from("time_entries")
-      .insert({ user_id: ctx.userId, day_id: task.day_id, task_id: task.id, started_at: new Date().toISOString() })
+      .insert({
+        ...(opts.id ? { id: opts.id } : {}),
+        user_id: ctx.userId,
+        day_id: task.day_id,
+        task_id: task.id,
+        started_at: at.toISOString(),
+      })
       .select("*")
       .single();
     if (error?.code === "23505" && attempt === 0) continue;

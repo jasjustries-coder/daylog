@@ -1,15 +1,19 @@
 "use client";
 
-import { startTransition, useOptimistic } from "react";
+import { startTransition, useMemo, useOptimistic } from "react";
 import { toast } from "sonner";
-import { setMoodEnergy } from "@/app/(app)/_actions/daily";
+import { setMoodEnergy } from "@/components/offline/actions";
+import { usePendingOps } from "@/components/offline/sync";
+import { overlayMoodEnergy } from "@/lib/offline-overlay";
 import { RatingPicker } from "./rating-picker";
 
 type Values = { mood: number | null; energy: number | null };
 
 /** Mood and energy 1–5 for a day, saved on tap with an optimistic update (FR-JRNL-2). */
 export function MoodEnergyPicker({ dayId, mood, energy }: { dayId: string } & Values) {
-  const [values, setValues] = useOptimistic<Values, Partial<Values>>({ mood, energy }, (state, patch) => ({
+  const ops = usePendingOps();
+  const base = useMemo(() => overlayMoodEnergy({ mood, energy }, ops, dayId), [mood, energy, ops, dayId]);
+  const [values, setValues] = useOptimistic<Values, Partial<Values>>(base, (state, patch) => ({
     ...state,
     ...patch,
   }));

@@ -2,10 +2,13 @@ import Link from "next/link";
 import { Camera, Utensils } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { AddMealButtons } from "@/components/food/add-meal-buttons";
-import { PendingPhotosBadge } from "@/components/food/photo-queue";
+import { PendingMeals } from "@/components/food/pending-meals";
+import { PlannedMealsToday } from "@/components/plan/planned-today";
+import { WaterRow } from "@/components/food/water-row";
 import { MEAL_TYPE_LABEL } from "@/lib/meals";
 import { getUserContext } from "@/lib/services/context";
 import { listMealsForDay } from "@/lib/services/meals";
+import { getDayMetrics } from "@/lib/services/metrics";
 import { Section } from "./section";
 import type { TodaySectionProps } from "./types";
 
@@ -48,17 +51,20 @@ function Progress({
   );
 }
 
-/** Today's meals with thumbnails, and kcal / protein against targets, burned and net (FR-FOOD-1, FR-FOOD-7). */
+/** Today's meals with thumbnails, kcal / protein against targets, burned and net, and water (FR-FOOD-1/6/7). */
 export async function MealsStrip({ day, summary, profile }: TodaySectionProps) {
   const ctx = await getUserContext();
-  const meals = await listMealsForDay(ctx, day.id, profile.timezone);
+  const [meals, metrics] = await Promise.all([
+    listMealsForDay(ctx, day.id, profile.timezone),
+    getDayMetrics(ctx, day.id),
+  ]);
   const kcalIn = Number(summary?.kcal_in ?? 0);
   const protein = Number(summary?.protein_g ?? 0);
   const burned = Number(summary?.kcal_burned ?? 0);
   const net = Number(summary?.net_kcal ?? kcalIn - burned);
 
   return (
-    <Section title="Food" id="food" action={<PendingPhotosBadge />}>
+    <Section title="Food" id="food">
       <div className="flex flex-col gap-4">
         <div className="grid grid-cols-2 gap-4">
           <Progress label="Calories" value={kcalIn} target={profile.kcal_target} unit="kcal" />
@@ -76,6 +82,18 @@ export async function MealsStrip({ day, summary, profile }: TodaySectionProps) {
             </dd>
           </div>
         </dl>
+        <PlannedMealsToday dayId={day.id} />
+        <WaterRow
+          dayId={day.id}
+          ml={metrics?.water_ml ?? 0}
+          targetMl={profile.water_target_ml}
+          date={day.date}
+          settings={{ timezone: profile.timezone, day_start_hour: profile.day_start_hour }}
+        />
+        <PendingMeals
+          date={day.date}
+          settings={{ timezone: profile.timezone, day_start_hour: profile.day_start_hour }}
+        />
 
         {meals.length === 0 ? (
           <EmptyState

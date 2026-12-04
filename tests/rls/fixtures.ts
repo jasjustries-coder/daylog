@@ -30,7 +30,8 @@ tg as (insert into public.tags (user_id, name) values ('${uid}', 'travel') retur
 tgg as (insert into public.taggings (user_id, tag_id, entity_type, entity_id) select '${uid}', tg.id, 'day', d.id from tg, d returning id),
 at as (insert into public.api_tokens (user_id, name, token_hash, token_prefix, scope)
        values ('${uid}', 'cli', md5(random()::text), 'dl_abc', 'read') returning id),
-al as (insert into public.agent_audit_log (user_id, token_id, tool) select '${uid}', at.id, 'log_meal' from at returning id)
+al as (insert into public.agent_audit_log (user_id, token_id, tool) select '${uid}', at.id, 'log_meal' from at returning id),
+oo as (insert into public.offline_ops (user_id, op_id, kind) values ('${uid}', gen_random_uuid(), 'water.add') returning op_id)
 select 1;
 `;
 

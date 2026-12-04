@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { ChevronDown, Moon, NotebookPen } from "lucide-react";
 import { toast } from "sonner";
-import { closeDay, reopenDay } from "@/app/(app)/_actions/daily";
+import { closeDay, reopenDay } from "@/components/offline/actions";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 

@@ -3,20 +3,22 @@ import "server-only";
 import type { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Tables } from "@/lib/supabase/database.types";
+import { trackerSchema } from "@/lib/schemas/journal";
 import { categorySchema, exerciseSchema, foodSchema, habitSchema, idSchema } from "@/lib/schemas/settings";
 import type { ServiceContext } from "./context";
 import { dbFail, fail, fromZodError, ok, ServiceError, type Result } from "./result";
 
 /**
- * Libraries (FR-SET-2): categories, exercises, My Foods, habits. Same shape for each: list, create, update,
+ * Libraries (FR-SET-2): categories, exercises, My Foods, habits, custom trackers. Same shape for each: list, create, update,
  * soft delete (sets deleted_at) and restore (the undo of a delete). Feature slices reuse `list*` for pickers.
  */
-type LibraryTable = "categories" | "exercises" | "foods" | "habits";
+type LibraryTable = "categories" | "exercises" | "foods" | "habits" | "trackers";
 
 export type Category = Tables<"categories">;
 export type Exercise = Tables<"exercises">;
 export type Food = Tables<"foods">;
 export type Habit = Tables<"habits">;
+export type Tracker = Tables<"trackers">;
 
 type Order = { column: string; ascending: boolean }[];
 
@@ -102,6 +104,12 @@ export const foods = library<Food>("foods", foodSchema, [
 export const habits = library<Habit>("habits", habitSchema, [
   { column: "active", ascending: false },
   { column: "name", ascending: true },
+]);
+
+/** Custom trackers (FR-HAB-3): values live in tracker_values, see lib/services/trackers.ts. */
+export const trackers = library<Tracker>("trackers", trackerSchema, [
+  { column: "active", ascending: false },
+  { column: "created_at", ascending: true },
 ]);
 
 export type LibraryName = LibraryTable;

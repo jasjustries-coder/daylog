@@ -16,12 +16,25 @@ export const BUCKET_CLASS: Record<ScoreBucket, string> = {
   5: "bg-primary text-primary-foreground",
 };
 
-function navLink(month: string) {
-  return `/history?month=${month}`;
-}
-
-/** Month heat-map (FR-HIST-1): Monday-first weeks, today ringed, past dates open the Day view. */
-export function MonthCalendar({ month, today, days }: { month: string; today: string; days: MonthDay[] }) {
+/**
+ * Month heat-map (FR-HIST-1): Monday-first weeks, today ringed, past dates open the Day view. With History
+ * filters (FR-HIST-4), `matches` holds the dates that pass: they get a dot and the rest fade. `query` keeps the
+ * filters in the month navigation links.
+ */
+export function MonthCalendar({
+  month,
+  today,
+  days,
+  matches = null,
+  query = "",
+}: {
+  month: string;
+  today: string;
+  days: MonthDay[];
+  matches?: Set<string> | null;
+  query?: string;
+}) {
+  const navLink = (m: string) => `/history?${query ? `${query}&` : ""}month=${m}`;
   const byDate = new Map(days.map((d) => [d.date, d]));
   const weeks = buildMonthGrid(month);
   const currentMonth = today.slice(0, 7);
@@ -92,16 +105,24 @@ export function MonthCalendar({ month, today, days }: { month: string; today: st
               const bucket = scoreBucket(info?.score);
               const isToday = cell.date === today;
               const isFuture = cell.date > today;
+              const matched = matches?.has(cell.date) ?? false;
               const label = `${formatLongDate(cell.date)}, ${
                 info?.score === null || info?.score === undefined ? "no score" : `score ${info.score}`
-              }${isToday ? ", today" : ""}`;
+              }${isToday ? ", today" : ""}${matches ? (matched ? ", matches filters" : "") : ""}`;
               const base = cn(
                 "relative flex aspect-square min-h-11 w-full flex-col items-center justify-center rounded-lg text-sm font-medium tabular-nums sm:aspect-[4/3]",
                 BUCKET_CLASS[bucket],
                 isToday && "ring-2 ring-foreground ring-offset-1 ring-offset-background",
+                matches && !matched && "opacity-30",
               );
               return (
-                <div key={cell.date} role="cell" data-date={cell.date} data-bucket={bucket}>
+                <div
+                  key={cell.date}
+                  role="cell"
+                  data-date={cell.date}
+                  data-bucket={bucket}
+                  data-match={matches ? String(matched) : undefined}
+                >
                   {isFuture ? (
                     <span className={cn(base, "bg-transparent text-muted-foreground/60")} aria-label={label}>
                       {dayNo}
@@ -117,6 +138,12 @@ export function MonthCalendar({ month, today, days }: { month: string; today: st
                       )}
                     >
                       {dayNo}
+                      {matched && (
+                        <span
+                          className="absolute top-1 right-1 size-1.5 rounded-full bg-foreground ring-1 ring-background"
+                          aria-hidden
+                        />
+                      )}
                       {info?.score !== null && info?.score !== undefined && (
                         <span className="hidden text-[11px] font-normal opacity-80 sm:block" aria-hidden>
                           {info.score}
@@ -132,6 +159,14 @@ export function MonthCalendar({ month, today, days }: { month: string; today: st
       </div>
 
       <Legend />
+
+      {matches && (
+        <p className="text-center text-xs text-muted-foreground">
+          {matches.size === 0
+            ? "No day this month matches the filters."
+            : `${matches.size} ${matches.size === 1 ? "day matches" : "days match"} the filters this month (dotted).`}
+        </p>
+      )}
 
       {month !== currentMonth && (
         <Link

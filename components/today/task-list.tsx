@@ -1,6 +1,7 @@
 import { getUserContext } from "@/lib/services/context";
 import { listNotes } from "@/lib/services/journal";
 import { categories } from "@/lib/services/libraries";
+import { listTags, listTagsFor } from "@/lib/services/tags";
 import { listTasks } from "@/lib/services/tasks";
 import { getRunningTimer, listTimeEntries } from "@/lib/services/time-entries";
 import { Section } from "./section";
@@ -16,11 +17,12 @@ export async function TaskList({ day, profile }: TodaySectionProps) {
     getRunningTimer(ctx),
     listTimeEntries(ctx, day.id),
   ]);
-  const notes = await listNotes(
-    ctx,
-    "task",
-    tasks.map((t) => t.id),
-  );
+  const taskIds = tasks.map((t) => t.id);
+  const [notes, allTags, taskTags] = await Promise.all([
+    listNotes(ctx, "task", taskIds),
+    listTags(ctx),
+    listTagsFor(ctx, "task", taskIds),
+  ]);
   return (
     <Section title="Tasks" id="tasks">
       <TaskBoard
@@ -30,7 +32,11 @@ export async function TaskList({ day, profile }: TodaySectionProps) {
         runningTaskId={running?.taskId ?? null}
         entries={entries}
         notes={notes}
+        allTags={allTags}
+        taskTags={taskTags}
         timeZone={profile.timezone}
+        date={day.date}
+        dayStartHour={profile.day_start_hour}
       />
     </Section>
   );

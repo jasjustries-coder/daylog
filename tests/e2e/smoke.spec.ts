@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { nextServerAction } from "./server-actions";
 
 async function expectNoHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -83,7 +84,8 @@ test("settings library: add, delete with undo", async ({ page }, info) => {
   const row = page.getByRole("listitem").filter({ hasText: name });
   await expect(row).toBeVisible();
 
-  await row.getByRole("button", { name: "Delete habit" }).click();
+  // Let the delete finish first, so the Undo response awaited below is the restore's, not the delete's.
+  await clickAndSettle(page, row.getByRole("button", { name: "Delete habit" }));
   await expect(row).toHaveCount(0);
   await clickAndSettle(page, page.getByRole("button", { name: "Undo" }));
   await expect(row).toBeVisible();
@@ -102,7 +104,7 @@ test("settings library: add, delete with undo", async ({ page }, info) => {
 
 /** Clicks something that runs a server action and waits until the action's response has fully arrived. */
 async function clickAndSettle(page: Page, target: Locator) {
-  const response = page.waitForResponse((r) => r.request().method() === "POST");
+  const settled = nextServerAction(page);
   await target.click();
-  await (await response).finished();
+  await settled;
 }

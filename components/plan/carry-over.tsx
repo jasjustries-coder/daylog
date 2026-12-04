@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { ArrowRight } from "lucide-react";
 import { toast } from "sonner";
-import { carryOverToTomorrow } from "@/app/(app)/_actions/daily";
+import { carryOverToTomorrow } from "@/components/offline/actions";
 import { Button } from "@/components/ui/button";
 import { dbTimeToHm } from "@/lib/time";
 

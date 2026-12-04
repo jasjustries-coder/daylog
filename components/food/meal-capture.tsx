@@ -3,7 +3,8 @@
 import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { createMealAction } from "@/app/(app)/meal/actions";
+import { createMealAction } from "@/components/offline/actions";
+import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { queueMealPhoto } from "./photo-queue";
 
@@ -21,7 +22,21 @@ export function useStartMeal() {
     try {
       const result = await createMealAction({});
       if (!result.ok) {
-        toast.error(navigator.onLine ? result.error : "You are offline. Connect to start a meal.");
+        toast.error(result.error);
+        return;
+      }
+      if (result.queued) {
+        // Offline: the meal page cannot load, so stay here; the meal (and its photo) sync later.
+        const { data } = await createClient().auth.getSession();
+        const userId = data.session?.user.id;
+        if (file && userId) {
+          queueMealPhoto(file, { userId, mealId: result.opId }).catch(() =>
+            toast.error("Could not read that photo. Try another one."),
+          );
+        }
+        toast.success("Meal saved on this device", {
+          description: "Add its items when you're back online.",
+        });
         return;
       }
       router.push(`/meal/${result.data.id}`);

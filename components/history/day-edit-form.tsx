@@ -8,7 +8,7 @@ import { Field, NativeSelect } from "@/components/settings/field";
 import { fromMetricsDraft, MetricsFields, toMetricsDraft } from "@/components/today/metrics-fields";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { saveDayEntry } from "@/app/(app)/history/actions";
+import { saveDayEntry } from "@/components/offline/actions";
 import { dayEditSchema } from "@/lib/schemas/day-entry";
 import { cn } from "@/lib/utils";
 
@@ -18,6 +18,8 @@ export type DayEditValues = {
   reflection_well: string | null;
   reflection_bad: string | null;
   reflection_change: string | null;
+  verdict_worked?: string | null;
+  verdict_didnt?: string | null;
   metrics: {
     weight_kg: number | null;
     sleep_hours: number | null;
@@ -53,7 +55,7 @@ function Scale({
   );
 }
 
-/** Edit mode of the Day view for a past date: mood, energy, reflection and body metrics. */
+/** Edit mode of the Day view for a past date: mood, energy, reflection, verdicts and body metrics. */
 export function DayEditForm({ date, initial }: { date: string; initial: DayEditValues }) {
   const router = useRouter();
   const [mood, setMood] = useState(initial.mood ? String(initial.mood) : "");
@@ -61,6 +63,8 @@ export function DayEditForm({ date, initial }: { date: string; initial: DayEditV
   const [well, setWell] = useState(initial.reflection_well ?? "");
   const [bad, setBad] = useState(initial.reflection_bad ?? "");
   const [change, setChange] = useState(initial.reflection_change ?? "");
+  const [worked, setWorked] = useState(initial.verdict_worked ?? "");
+  const [didnt, setDidnt] = useState(initial.verdict_didnt ?? "");
   const [metrics, setMetrics] = useState(() => toMetricsDraft(initial.metrics));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
@@ -73,6 +77,8 @@ export function DayEditForm({ date, initial }: { date: string; initial: DayEditV
       reflection_well: well,
       reflection_bad: bad,
       reflection_change: change,
+      verdict_worked: worked,
+      verdict_didnt: didnt,
       metrics: fromMetricsDraft(metrics),
     };
     const parsed = dayEditSchema.safeParse(input);
@@ -133,6 +139,25 @@ export function DayEditForm({ date, initial }: { date: string; initial: DayEditV
             className="min-h-20 text-base"
             value={change}
             onChange={(e) => setChange(e.target.value)}
+          />
+        </Field>
+      </fieldset>
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-2 font-medium">Verdict</legend>
+        <Field id="edit-worked" label="What worked" error={errors.verdict_worked}>
+          <Textarea
+            id="edit-worked"
+            className="min-h-16 text-base"
+            value={worked}
+            onChange={(e) => setWorked(e.target.value)}
+          />
+        </Field>
+        <Field id="edit-didnt" label="What didn't work" error={errors.verdict_didnt}>
+          <Textarea
+            id="edit-didnt"
+            className="min-h-16 text-base"
+            value={didnt}
+            onChange={(e) => setDidnt(e.target.value)}
           />
         </Field>
       </fieldset>

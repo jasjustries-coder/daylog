@@ -120,6 +120,50 @@ describe("row level security", () => {
     expect(data).toBeNull();
   });
 
+  it("History search and filters only return the caller's own rows", async () => {
+    const mine = await owner.client.rpc("search_history", { p_user_id: owner.id, p_query: "PRD" });
+    expect(mine.error).toBeNull();
+    expect(mine.data?.length).toBeGreaterThan(0);
+
+    // Another user passing the owner's id gets nothing: RLS still applies inside the functions.
+    const search = await other.client.rpc("search_history", { p_user_id: owner.id, p_query: "PRD" });
+    expect(search.error).toBeNull();
+    expect(search.data).toEqual([]);
+    const days = await other.client.rpc("history_filter_days", { p_user_id: owner.id });
+    expect(days.error).toBeNull();
+    expect(days.data).toEqual([]);
+
+    const anonSearch = await anon.rpc("search_history", { p_user_id: owner.id, p_query: "PRD" });
+    expect(anonSearch.error?.code).toBe("42501");
+    const anonDays = await anon.rpc("history_filter_days", { p_user_id: owner.id });
+    expect(anonDays.error?.code).toBe("42501");
+  });
+
+  it("add_water: owner adds atomically, never below 0; anon and another user are refused", async () => {
+    const day = await db.query<{ id: string }>("select id from public.days where user_id = $1 limit 1", [owner.id]);
+    const dayId = day.rows[0]!.id;
+    const before = await db.query<{ water_ml: number | null }>(
+      "select water_ml from public.day_metrics where day_id = $1",
+      [dayId],
+    );
+    const start = before.rows[0]?.water_ml ?? 0;
+
+    const added = await owner.client.rpc("add_water", { p_day_id: dayId, p_delta: 250 });
+    expect(added.error).toBeNull();
+    expect(added.data).toBe(start + 250);
+    const floored = await owner.client.rpc("add_water", { p_day_id: dayId, p_delta: -5000 });
+    expect(floored.data).toBe(0);
+
+    const fromAnon = await anon.rpc("add_water", { p_day_id: dayId, p_delta: 250 });
+    expect(fromAnon.error).not.toBeNull();
+    const fromOther = await other.client.rpc("add_water", { p_day_id: dayId, p_delta: 250 });
+    expect(fromOther.error).not.toBeNull();
+    const after = await db.query<{ water_ml: number }>("select water_ml from public.day_metrics where day_id = $1", [
+      dayId,
+    ]);
+    expect(after.rows[0]!.water_ml).toBe(0);
+  });
+
   it("anon can call health_check and nothing else of interest", async () => {
     const { data, error } = await anon.rpc("health_check");
     expect(error).toBeNull();

@@ -3,7 +3,7 @@
 import { useTransition } from "react";
 import { Square } from "lucide-react";
 import { toast } from "sonner";
-import { stopTimer } from "@/app/(app)/_actions/daily";
+import { stopTimer } from "@/components/offline/actions";
 import { Button } from "@/components/ui/button";
 
 /** Stop button of the running timer bar (FR-TASK-3). */

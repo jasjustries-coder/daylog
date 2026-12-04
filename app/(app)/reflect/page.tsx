@@ -7,11 +7,13 @@ import { CloseDayControls } from "@/components/today/close-day-controls";
 import { formatLongDate } from "@/components/today/day-header";
 import { MoodEnergyPicker } from "@/components/today/mood-energy-picker";
 import { Section } from "@/components/today/section";
+import { TagInput } from "@/components/tags/tag-input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { reflectionIsEmpty } from "@/lib/journal";
 import { getUserContext } from "@/lib/services/context";
 import { getOrCreateToday } from "@/lib/services/days";
 import { listNotes } from "@/lib/services/journal";
+import { listTags, listTagsFor } from "@/lib/services/tags";
 
 export const metadata: Metadata = { title: "Reflect" };
 
@@ -26,11 +28,15 @@ export default function ReflectPage() {
   );
 }
 
-/** End-of-day reflection for today (FR-JRNL-1/2/3): prompts, mood, energy, notes, close day. */
+/** End-of-day reflection for today (FR-JRNL-1–5): prompts, verdicts, mood, energy, tags, notes, close day. */
 async function Reflect() {
   const ctx = await getUserContext();
   const { day, today } = await getOrCreateToday(ctx);
-  const notes = await listNotes(ctx, "day", [day.id]);
+  const [notes, allTags, dayTags] = await Promise.all([
+    listNotes(ctx, "day", [day.id]),
+    listTags(ctx),
+    listTagsFor(ctx, "day", [day.id]),
+  ]);
   return (
     <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
       <Section title={`Reflection · ${formatLongDate(today)}`} id="reflection">
@@ -40,12 +46,23 @@ async function Reflect() {
             reflection_well: day.reflection_well ?? "",
             reflection_bad: day.reflection_bad ?? "",
             reflection_change: day.reflection_change ?? "",
+            verdict_worked: day.verdict_worked ?? "",
+            verdict_didnt: day.verdict_didnt ?? "",
           }}
         />
       </Section>
       <div className="flex flex-col gap-4">
         <Section title="Mood & energy" id="reflect-mood">
           <MoodEnergyPicker dayId={day.id} mood={day.mood} energy={day.energy} />
+        </Section>
+        <Section title="Day tags" id="reflect-tags">
+          <TagInput
+            entityType="day"
+            entityId={day.id}
+            tags={dayTags[day.id] ?? []}
+            allTags={allTags}
+            label="Tags for today"
+          />
         </Section>
         <Section title="Notes" id="reflect-notes">
           <DayNotes dayId={day.id} notes={notes} />

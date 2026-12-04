@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -10,12 +11,15 @@ export function EmptyState({
   description,
   action,
   className,
+  children,
 }: {
   icon?: LucideIcon;
   title: string;
   description?: string;
   action?: { href: string; label: string };
   className?: string;
+  /** A custom action (e.g. a button that opens a sheet) shown under the text. */
+  children?: ReactNode;
 }) {
   return (
     <div className={cn("flex flex-col items-center gap-2 px-4 py-6 text-center", className)}>
@@ -31,6 +35,7 @@ export function EmptyState({
           {action.label}
         </Link>
       )}
+      {children}
     </div>
   );
 }

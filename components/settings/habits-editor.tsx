@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { createHabit, deleteHabit, restoreHabit, updateHabit } from "@/app/(app)/settings/actions";
+import { createHabit, deleteHabit, restoreHabit, updateHabit } from "@/components/offline/actions";
 import { habitSchema } from "@/lib/schemas/settings";
 import type { Habit } from "@/lib/services/libraries";
 import { Field, TextInput } from "./field";

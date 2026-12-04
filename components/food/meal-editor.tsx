@@ -1,9 +1,9 @@
 "use client";
 
-import { startTransition, useOptimistic, useState } from "react";
+import { startTransition, useMemo, useOptimistic, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { BookmarkPlus, ChevronLeft, Plus, Search, Trash2 } from "lucide-react";
+import { BookmarkPlus, ChevronLeft, Plus, ScanBarcode, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   addFoodAction,
@@ -13,7 +13,7 @@ import {
   saveComboAction,
   scaleItemAction,
   updateMealAction,
-} from "@/app/(app)/meal/actions";
+} from "@/components/offline/actions";
 import { Field, NativeSelect, TextInput } from "@/components/settings/field";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -31,6 +31,9 @@ import type { Food } from "@/lib/services/libraries";
 import type { Meal, MealItem } from "@/lib/services/meals";
 import type { SignedPhoto } from "@/lib/services/photos";
 import { BottomSheet } from "./bottom-sheet";
+import { FoodSearch } from "./food-search";
+import { usePendingOps } from "@/components/offline/sync";
+import { overlayMealItems } from "@/lib/offline-overlay";
 import { FoodPicker, ItemForm, ItemRow, type ItemChange } from "./meal-items";
 import { MealPhotos } from "./meal-photos";
 import { deleteWithUndo } from "./undo";
@@ -56,12 +59,33 @@ export function MealEditor({
   foods: Food[];
 }) {
   const router = useRouter();
-  const [optimistic, applyChange] = useOptimistic(items, (state: MealItem[], change: ItemChange) => {
+  // Items added or changed offline stay visible until they sync (FR-MOB-7).
+  const ops = usePendingOps();
+  const shownItems = useMemo(
+    () =>
+      overlayMealItems(items, ops, meal.id, (input, op) => ({
+        id: op.id,
+        user_id: meal.user_id,
+        meal_id: meal.id,
+        food_id: null,
+        name: typeof input.name === "string" ? input.name.trim() : "",
+        quantity: typeof input.quantity === "number" ? input.quantity : 1,
+        kcal: typeof input.kcal === "number" ? input.kcal : 0,
+        protein_g: typeof input.protein_g === "number" ? input.protein_g : 0,
+        carbs_g: typeof input.carbs_g === "number" ? input.carbs_g : null,
+        fat_g: typeof input.fat_g === "number" ? input.fat_g : null,
+        created_at: op.at,
+        updated_at: null,
+        deleted_at: null,
+      })),
+    [items, ops, meal.id, meal.user_id],
+  );
+  const [optimistic, applyChange] = useOptimistic(shownItems, (state: MealItem[], change: ItemChange) => {
     if (change.type === "remove") return state.filter((i) => i.id !== change.id);
     const exists = state.some((i) => i.id === change.item.id);
     return exists ? state.map((i) => (i.id === change.item.id ? change.item : i)) : [...state, change.item];
   });
-  const [sheet, setSheet] = useState<null | "foods" | "custom" | "combo" | { edit: MealItem }>(null);
+  const [sheet, setSheet] = useState<null | "foods" | "search" | "custom" | "combo" | { edit: MealItem }>(null);
   const totals = sumNutrition(optimistic);
   const type = meal.type as MealType;
   const backHref = "/";
@@ -172,6 +196,9 @@ export function MealEditor({
           <Button variant="outline" className="h-11 gap-2" onClick={() => setSheet("custom")}>
             <Plus aria-hidden /> Custom item
           </Button>
+          <Button variant="outline" className="col-span-2 h-11 gap-2" onClick={() => setSheet("search")}>
+            <ScanBarcode aria-hidden /> Search foods or barcode
+          </Button>
         </div>
       </section>
 
@@ -198,6 +225,14 @@ export function MealEditor({
         description="One tap adds a copy. Scale it on the item."
       >
         <FoodPicker foods={foods} onPick={addFood} />
+      </BottomSheet>
+      <BottomSheet
+        open={sheet === "search"}
+        onOpenChange={(o) => !o && setSheet(null)}
+        title="Search foods"
+        description="My Foods first, then Open Food Facts."
+      >
+        <FoodSearch mealId={meal.id} onAdded={() => setSheet(null)} />
       </BottomSheet>
       <BottomSheet open={sheet === "custom"} onOpenChange={(o) => !o && setSheet(null)} title="Custom item">
         <ItemForm mealId={meal.id} item={null} applyChange={applyChange} onDone={() => setSheet(null)} />

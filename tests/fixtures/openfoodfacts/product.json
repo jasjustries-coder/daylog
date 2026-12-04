@@ -1,0 +1,21 @@
+{
+  "code": "2000000000022",
+  "status": 1,
+  "status_verbose": "product found",
+  "product": {
+    "code": "2000000000022",
+    "product_name": "Oat Protein Bar",
+    "brands": "Fixture Co",
+    "serving_size": "60 g",
+    "nutriments": {
+      "energy-kcal_100g": 366.7,
+      "energy-kcal_serving": 220,
+      "proteins_100g": 33.3,
+      "proteins_serving": 20,
+      "carbohydrates_100g": 36.7,
+      "carbohydrates_serving": 22,
+      "fat_100g": 11.7,
+      "fat_serving": 7
+    }
+  }
+}

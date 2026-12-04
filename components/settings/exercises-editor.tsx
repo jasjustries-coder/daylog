@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Dumbbell } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
-import { createExercise, deleteExercise, restoreExercise, updateExercise } from "@/app/(app)/settings/actions";
+import { createExercise, deleteExercise, restoreExercise, updateExercise } from "@/components/offline/actions";
 import { MET_DEFAULTS, WORKOUT_TYPES, exerciseSchema } from "@/lib/schemas/settings";
 import type { Exercise } from "@/lib/services/libraries";
 import { Field, NativeSelect, NumberInput, TextInput, numberToString, toNumberOrNull } from "./field";

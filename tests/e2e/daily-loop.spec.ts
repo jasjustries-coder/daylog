@@ -2,6 +2,7 @@ import { mkdirSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { nextServerAction } from "./server-actions";
 
 /**
  * Daily loop (FR-PLAN-1/2, FR-TASK-1–4, FR-JRNL-1–3, FR-DAY-3, FR-MOB-4). Every viewport and other slices share
@@ -40,11 +41,7 @@ const unique = (info: TestInfo, label: string) => `${label} ${info.project.name}
 
 /** Resolves when the next server action round trip (result plus refreshed page data) has finished. */
 async function serverAction(page: Page) {
-  const response = await page.waitForResponse(
-    (r) => r.request().method() === "POST" && !!r.request().headers()["next-action"],
-  );
-  await response.finished();
-  return response;
+  return nextServerAction(page);
 }
 
 /** Opens Reflect and waits for hydration, so typed text is not replaced by the server-rendered value. */
@@ -285,7 +282,12 @@ test("plan tomorrow: carry over, add, edit, delete with undo", async ({ page }, 
   await expect(carriedRow).toContainText("Carried ×1");
   await expect(carryRegion.getByRole("checkbox", { name: carried })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Add task" }).click();
+  // On phones the "Carried" toast can sit over the Add task button, and a pointer resting on a toast pauses its
+  // timer, so move the pointer away and let it close before clicking.
+  await page.mouse.move(0, 0);
+  await expect(page.getByText("Carried 1 task to tomorrow")).toBeHidden({ timeout: 10_000 });
+  // The button under the list or in its empty state (phones also have the floating one).
+  await page.getByRole("button", { name: "Add task", exact: true }).first().click();
   await dialog(page).getByLabel("Task", { exact: true }).fill(planned);
   await dialog(page).getByRole("radio", { name: "P1" }).click();
   await dialog(page).getByLabel("Start", { exact: true }).fill("0900");

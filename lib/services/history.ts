@@ -1,11 +1,14 @@
 import "server-only";
 
 import { classifyDate, isIsoMonth, monthRange } from "@/lib/history";
+import { planVsActual, type PlanVsActual } from "@/lib/plan-actual";
 import { dayEditSchema } from "@/lib/schemas/day-entry";
 import { isIsoDate, todayFor } from "@/lib/day";
 import type { ServiceContext } from "./context";
 import { ensureDay, getDailySummary, getDay, type DailySummary, type Day } from "./days";
 import { listHabitChecks, type HabitCheck } from "./habit-logs";
+import { listTagsFor, type Tag } from "./tags";
+import { listTrackerValues, type TrackerWithValue } from "./trackers";
 import { getDayMetrics, saveDayMetrics, type DayMetrics } from "./metrics";
 import { getProfile } from "./profile";
 import { dbFail, fail, fromZodError, ok, ServiceError, type Result } from "./result";
@@ -39,6 +42,9 @@ export type DayTask = {
   carryCount: number;
   category: { name: string; color: string | null } | null;
   plannedStart: string | null;
+  /** FR-TASK-5: planned vs tracked minutes and planned vs actual start. */
+  planVsActual: PlanVsActual;
+  tags: Tag[];
 };
 
 export type DaySet = {
@@ -90,6 +96,8 @@ export type DayDetail = {
   meals: DayMeal[];
   metrics: DayMetrics | null;
   habits: HabitCheck[];
+  trackers: TrackerWithValue[];
+  tags: Tag[];
   notes: { id: string; body: string; createdAt: string }[];
 };
 
@@ -111,50 +119,59 @@ export async function getDayDetail(ctx: ServiceContext, date: string): Promise<D
   const day = await getDay(ctx, date);
   if (!day) return { kind: "empty", date, today, isToday: kind === "today" };
 
-  const [summary, tasks, categories, workouts, meals, metrics, habits, notes] = await Promise.all([
-    getDailySummary(ctx, day.id),
-    ctx.db
-      .from("tasks")
-      .select(
-        "id, title, status, skip_reason, is_unplanned, carried_from_task_id, carry_count, planned_start, sort_order, categories(name, color)",
-      )
-      .eq("user_id", ctx.userId)
-      .eq("day_id", day.id)
-      .is("deleted_at", null)
-      .order("sort_order")
-      .order("created_at"),
-    ctx.db.from("categories").select("id, name, color").eq("user_id", ctx.userId),
-    ctx.db
-      .from("workouts")
-      .select(
-        "id, type, is_planned, started_at, ended_at, kcal_estimate, kcal_override, notes, created_at, workout_sets(id, set_no, reps, weight_kg, duration_s, distance_km, deleted_at, created_at, exercises(name, type))",
-      )
-      .eq("user_id", ctx.userId)
-      .eq("day_id", day.id)
-      .is("deleted_at", null)
-      .order("created_at"),
-    ctx.db
-      .from("meals")
-      .select(
-        "id, type, eaten_at, is_planned, note, created_at, meal_items(id, name, quantity, kcal, protein_g, deleted_at)",
-      )
-      .eq("user_id", ctx.userId)
-      .eq("day_id", day.id)
-      .is("deleted_at", null)
-      .order("eaten_at", { nullsFirst: false })
-      .order("created_at"),
-    getDayMetrics(ctx, day.id),
-    listHabitChecks(ctx, day.id),
-    ctx.db
-      .from("notes")
-      .select("id, body_md, created_at")
-      .eq("user_id", ctx.userId)
-      .eq("entity_type", "day")
-      .eq("entity_id", day.id)
-      .is("deleted_at", null)
-      .order("created_at"),
-  ]);
-  for (const r of [tasks, categories, workouts, meals, notes]) {
+  const [summary, tasks, categories, workouts, meals, metrics, habits, notes, entries, trackers, dayTags] =
+    await Promise.all([
+      getDailySummary(ctx, day.id),
+      ctx.db
+        .from("tasks")
+        .select(
+          "id, title, status, skip_reason, is_unplanned, carried_from_task_id, carry_count, planned_start, planned_end, est_minutes, sort_order, categories(name, color)",
+        )
+        .eq("user_id", ctx.userId)
+        .eq("day_id", day.id)
+        .is("deleted_at", null)
+        .order("sort_order")
+        .order("created_at"),
+      ctx.db.from("categories").select("id, name, color").eq("user_id", ctx.userId),
+      ctx.db
+        .from("workouts")
+        .select(
+          "id, type, is_planned, started_at, ended_at, kcal_estimate, kcal_override, notes, created_at, workout_sets(id, set_no, reps, weight_kg, duration_s, distance_km, deleted_at, created_at, exercises(name, type))",
+        )
+        .eq("user_id", ctx.userId)
+        .eq("day_id", day.id)
+        .is("deleted_at", null)
+        .order("created_at"),
+      ctx.db
+        .from("meals")
+        .select(
+          "id, type, eaten_at, is_planned, note, created_at, meal_items(id, name, quantity, kcal, protein_g, deleted_at)",
+        )
+        .eq("user_id", ctx.userId)
+        .eq("day_id", day.id)
+        .is("deleted_at", null)
+        .order("eaten_at", { nullsFirst: false })
+        .order("created_at"),
+      getDayMetrics(ctx, day.id),
+      listHabitChecks(ctx, day.id),
+      ctx.db
+        .from("notes")
+        .select("id, body_md, created_at")
+        .eq("user_id", ctx.userId)
+        .eq("entity_type", "day")
+        .eq("entity_id", day.id)
+        .is("deleted_at", null)
+        .order("created_at"),
+      ctx.db
+        .from("time_entries")
+        .select("task_id, started_at, ended_at")
+        .eq("user_id", ctx.userId)
+        .eq("day_id", day.id)
+        .is("deleted_at", null),
+      listTrackerValues(ctx, day.id),
+      listTagsFor(ctx, "day", [day.id]),
+    ]);
+  for (const r of [tasks, categories, workouts, meals, notes, entries]) {
     if (r.error) throw new ServiceError("Could not load the day", r.error.code);
   }
 
@@ -168,10 +185,18 @@ export async function getDayDetail(ctx: ServiceContext, date: string): Promise<D
     .sort((a, b) => b.minutes - a.minutes);
 
   const mealRows = meals.data ?? [];
-  const thumbs = await mealThumbs(
-    ctx,
-    mealRows.map((m) => m.id),
-  );
+  const taskRows = tasks.data ?? [];
+  const [thumbs, taskTags] = await Promise.all([
+    mealThumbs(
+      ctx,
+      mealRows.map((m) => m.id),
+    ),
+    listTagsFor(
+      ctx,
+      "task",
+      taskRows.map((t) => t.id),
+    ),
+  ]);
 
   return {
     kind: "day",
@@ -181,7 +206,7 @@ export async function getDayDetail(ctx: ServiceContext, date: string): Promise<D
     timezone: profile.timezone,
     day,
     summary,
-    tasks: (tasks.data ?? []).map((t) => ({
+    tasks: taskRows.map((t) => ({
       id: t.id,
       title: t.title,
       status: t.status,
@@ -191,6 +216,8 @@ export async function getDayDetail(ctx: ServiceContext, date: string): Promise<D
       carryCount: t.carry_count,
       category: t.categories ? { name: t.categories.name, color: t.categories.color } : null,
       plannedStart: t.planned_start,
+      planVsActual: planVsActual(t, entries.data ?? [], profile.timezone),
+      tags: taskTags[t.id] ?? [],
     })),
     minutesTotal: summary?.minutes_tracked ?? 0,
     minutesByCategory: byCategory,
@@ -240,8 +267,82 @@ export async function getDayDetail(ctx: ServiceContext, date: string): Promise<D
     }),
     metrics,
     habits,
+    trackers,
+    tags: dayTags[day.id] ?? [],
     notes: (notes.data ?? []).map((n) => ({ id: n.id, body: n.body_md, createdAt: n.created_at })),
   };
+}
+
+export type GalleryPhoto = { id: string; mealId: string; mealType: string; url: string; eatenAt: string | null };
+export type GalleryMonth = { month: string; days: { date: string; photos: GalleryPhoto[] }[]; total: number };
+
+/** Meal photos of one month grouped by date, newest first, with signed thumbnail URLs (FR-HIST-5). */
+export async function getMealPhotoMonth(ctx: ServiceContext, month: string): Promise<GalleryMonth> {
+  if (!isIsoMonth(month)) throw new ServiceError(`Invalid month: ${month}`);
+  const { from, to } = monthRange(month);
+  const days = await ctx.db
+    .from("days")
+    .select("id, date, meals(id, type, eaten_at, created_at, deleted_at)")
+    .eq("user_id", ctx.userId)
+    .gte("date", from)
+    .lte("date", to)
+    .is("deleted_at", null);
+  if (days.error) throw new ServiceError("Could not load photos", days.error.code);
+  const meals = new Map<string, { date: string; type: string; eatenAt: string | null; createdAt: string }>();
+  for (const d of days.data ?? []) {
+    for (const m of d.meals ?? []) {
+      if (m.deleted_at === null)
+        meals.set(m.id, { date: d.date, type: m.type, eatenAt: m.eaten_at, createdAt: m.created_at });
+    }
+  }
+  const empty: GalleryMonth = { month, days: [], total: 0 };
+  if (meals.size === 0) return empty;
+
+  const mealIds = [...meals.keys()];
+  const rows: { id: string; entity_id: string; thumb_path: string | null; storage_path: string; created_at: string }[] =
+    [];
+  for (let i = 0; i < mealIds.length; i += 100) {
+    const { data, error } = await ctx.db
+      .from("photos")
+      .select("id, entity_id, thumb_path, storage_path, created_at")
+      .eq("user_id", ctx.userId)
+      .eq("entity_type", "meal")
+      .in("entity_id", mealIds.slice(i, i + 100))
+      .is("deleted_at", null);
+    if (error) throw new ServiceError("Could not load photos", error.code);
+    rows.push(...(data ?? []));
+  }
+  if (rows.length === 0) return empty;
+
+  const paths = rows.map((p) => p.thumb_path ?? p.storage_path);
+  const signed = await ctx.db.storage.from("photos").createSignedUrls(paths, THUMB_TTL_SECONDS);
+  const urlByPath = new Map((signed.data ?? []).flatMap((s) => (s.signedUrl && s.path ? [[s.path, s.signedUrl]] : [])));
+
+  const byDate = new Map<string, (GalleryPhoto & { sortKey: string })[]>();
+  for (const p of rows) {
+    const meal = meals.get(p.entity_id);
+    const url = urlByPath.get(p.thumb_path ?? p.storage_path);
+    if (!meal || !url) continue;
+    const list = byDate.get(meal.date) ?? [];
+    list.push({
+      id: p.id,
+      mealId: p.entity_id,
+      mealType: meal.type,
+      url,
+      eatenAt: meal.eatenAt,
+      sortKey: `${meal.eatenAt ?? meal.createdAt}|${p.created_at}`,
+    });
+    byDate.set(meal.date, list);
+  }
+  const grouped = [...byDate.entries()]
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([date, list]) => ({
+      date,
+      photos: list
+        .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
+        .map((p) => ({ id: p.id, mealId: p.mealId, mealType: p.mealType, url: p.url, eatenAt: p.eatenAt })),
+    }));
+  return { month, days: grouped, total: grouped.reduce((n, d) => n + d.photos.length, 0) };
 }
 
 /** Signed thumbnail URLs (private bucket) for meal photos, grouped by meal id. */

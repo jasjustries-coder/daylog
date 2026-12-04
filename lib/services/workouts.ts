@@ -1,6 +1,7 @@
 import "server-only";
 
 import { estimateKcal, metForWorkout, type WorkoutType } from "@/lib/calories";
+import type { PrKind } from "@/lib/prs";
 import {
   gymStatusSchema,
   newSetSchema,
@@ -13,8 +14,10 @@ import { idSchema } from "@/lib/schemas/settings";
 import type { Tables } from "@/lib/supabase/database.types";
 import type { SetValues } from "@/lib/workouts";
 import type { ServiceContext } from "./context";
-import { getOrCreateToday, setDayStatusInProgress } from "./days";
+import { ensureLoggableDay, getOrCreateToday, setDayStatusInProgress, type Day } from "./days";
+import { ownsRow } from "./ownership";
 import { getProfile } from "./profile";
+import { prKindsForSet } from "./records";
 import { dbFail, fail, fromZodError, ok, ServiceError, type Result } from "./result";
 
 /**
@@ -139,14 +142,58 @@ export async function setGymStatus(
 
 // ---------------------------------------------------------------- workouts
 
-/** Starts a workout now on today's day; marks the day "went" when no gym status was set yet. */
-export async function startWorkout(ctx: ServiceContext, input: unknown): Promise<Result<{ id: string }>> {
+/**
+ * Starts a workout now on today's day (or on an earlier `date`, for back-filling from the API); marks the day
+ * "went" when no gym status was set yet. With a `template_id` (FR-GYM-5) the workout screen pre-fills that
+ * template's exercises; when that template's workout is already in progress on the day (e.g. a started plan,
+ * or a second tap), it is returned instead of starting a duplicate.
+ */
+export async function startWorkout(
+  ctx: ServiceContext,
+  input: unknown,
+  opts: { date?: string } = {},
+): Promise<Result<{ id: string }>> {
   const parsed = startWorkoutSchema.safeParse(input);
   if (!parsed.success) return fromZodError(parsed.error);
-  const { day } = await getOrCreateToday(ctx);
+  const { type, template_id } = parsed.data;
+  if (template_id) {
+    const { data: template, error: templateError } = await ctx.db
+      .from("workout_templates")
+      .select("id")
+      .eq("id", template_id)
+      .eq("user_id", ctx.userId)
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (templateError) return dbFail(templateError);
+    if (!template) return fail("That template no longer exists.");
+  }
+  let day: Day;
+  if (opts.date) {
+    const resolved = await ensureLoggableDay(ctx, opts.date);
+    if (!resolved.ok) return resolved;
+    day = resolved.data;
+  } else {
+    day = (await getOrCreateToday(ctx)).day;
+  }
+  if (template_id) {
+    const { data: running, error: runningError } = await ctx.db
+      .from("workouts")
+      .select("id")
+      .eq("user_id", ctx.userId)
+      .eq("day_id", day.id)
+      .eq("template_id", template_id)
+      .eq("is_planned", false)
+      .is("ended_at", null)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (runningError) return dbFail(runningError, "Could not start the workout.");
+    if (running) return ok({ id: running.id });
+  }
   const { data, error } = await ctx.db
     .from("workouts")
-    .insert({ user_id: ctx.userId, day_id: day.id, type: parsed.data.type, started_at: new Date().toISOString() })
+    .insert({ user_id: ctx.userId, day_id: day.id, type, template_id, started_at: new Date().toISOString() })
     .select("id")
     .single();
   if (error || !data) return dbFail(error, "Could not start the workout.");
@@ -266,8 +313,16 @@ export const restoreWorkout = (ctx: ServiceContext, id: unknown) => setWorkoutDe
 
 // ---------------------------------------------------------------- sets
 
-/** FR-GYM-3: logs a set; set_no continues from the last set of that exercise in the workout. */
-export async function addSet(ctx: ServiceContext, ref: unknown, input: unknown): Promise<Result<WorkoutSet>> {
+/**
+ * FR-GYM-3: logs a set; set_no continues from the last set of that exercise in the workout.
+ * `prs` lists the personal records the set broke (FR-GYM-7).
+ */
+export async function addSet(
+  ctx: ServiceContext,
+  ref: unknown,
+  input: unknown,
+  opts: { id?: string } = {},
+): Promise<Result<WorkoutSet & { prs: PrKind[] }>> {
   const refParsed = newSetSchema.safeParse(ref);
   if (!refParsed.success) return fail("Unknown workout or exercise");
   const parsed = setSchema.safeParse(input);
@@ -275,6 +330,7 @@ export async function addSet(ctx: ServiceContext, ref: unknown, input: unknown):
   const { workout_id, exercise_id } = refParsed.data;
   const workout = await loadWorkout(ctx, workout_id);
   if (!workout) return fail("That workout no longer exists.");
+  if (!(await ownsRow(ctx, "exercises", exercise_id))) return fail("Unknown exercise");
 
   const { data: last, error: lastError } = await ctx.db
     .from("workout_sets")
@@ -290,13 +346,24 @@ export async function addSet(ctx: ServiceContext, ref: unknown, input: unknown):
 
   const { data, error } = await ctx.db
     .from("workout_sets")
-    .insert({ ...parsed.data, user_id: ctx.userId, workout_id, exercise_id, set_no: (last?.set_no ?? 0) + 1 })
+    .insert({
+      ...parsed.data,
+      ...(opts.id ? { id: opts.id } : {}),
+      user_id: ctx.userId,
+      workout_id,
+      exercise_id,
+      set_no: (last?.set_no ?? 0) + 1,
+    })
     .select("*")
     .single();
   if (error || !data) return dbFail(error, "Could not save the set.");
-  await setDayStatusInProgress(ctx, workout.day_id);
-  await refreshEstimate(ctx, workout_id);
-  return ok(data);
+  const loaded = data.weight_kg != null && data.weight_kg > 0 && data.reps != null && data.reps > 0;
+  const [, , prs] = await Promise.all([
+    setDayStatusInProgress(ctx, workout.day_id),
+    refreshEstimate(ctx, workout_id),
+    loaded && !workout.is_planned ? prKindsForSet(ctx, data.id, exercise_id) : Promise.resolve([]),
+  ]);
+  return ok({ ...data, prs });
 }
 
 export async function updateSet(ctx: ServiceContext, id: unknown, input: unknown): Promise<Result<WorkoutSet>> {
