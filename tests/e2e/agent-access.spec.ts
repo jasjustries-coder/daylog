@@ -189,6 +189,35 @@ test("agent tools: search, get_insights, set_tracker_value with undo (FR-AGT-2/3
   await expect(page.getByText("Undone", { exact: true }).first()).toBeVisible();
   await expect.poll(trackerValue).toBeNull();
 
+  // log_spend over MCP (FR-SPEND-4): ₹ in, shows in list_spends and get_day, then undo it in Agent activity.
+  const spendNote = `Agent spend ${word}`;
+  const spent = await mcp(token, "tools/call", {
+    name: "log_spend",
+    arguments: { amount: 249.5, category: "travel", note: spendNote },
+  });
+  expect(spent.result?.isError ?? false).toBe(false);
+  const spend = JSON.parse((spent.result?.content as { text: string }[])[0]!.text).spend;
+  expect(spend).toMatchObject({ amount: 249.5, amount_display: "₹249.50", note: spendNote });
+  const spendNotes = async () => {
+    const res = await (await rest(token, "list_spends", { from: date, to: date })).json();
+    return (res.data.spends as { note: string | null; amount: number; category: string }[]).filter(
+      (s) => s.note === spendNote,
+    );
+  };
+  expect(await spendNotes()).toEqual([expect.objectContaining({ amount: 249.5, category: "Travel" })]);
+  const dayView = await (await rest(token, "get_day", { date })).json();
+  expect(dayView.data.spends).toEqual(
+    expect.arrayContaining([expect.objectContaining({ amountPaise: 24950, note: spendNote })]),
+  );
+  await page.goto("/settings/agent-activity");
+  const spendRow = page
+    .getByRole("list", { name: "Agent activity" })
+    .locator('li[data-tool="log_spend"]', { hasText: writeName });
+  await expect(spendRow).toContainText("1 spend");
+  await spendRow.getByRole("button", { name: "Undo" }).click();
+  await expect(spendRow.getByRole("button", { name: "Undo" })).toHaveCount(0);
+  await expect.poll(async () => (await spendNotes()).length).toBe(0);
+
   // Clean up: revoke the token and delete the tracker.
   await page.goto("/settings/agents");
   const item = page.getByRole("list", { name: "Tokens" }).getByRole("listitem").filter({ hasText: writeName });

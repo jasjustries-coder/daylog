@@ -10,6 +10,8 @@ import { listHabitChecks, type HabitCheck } from "./habit-logs";
 import { listTagsFor, type Tag } from "./tags";
 import { listTrackerValues, type TrackerWithValue } from "./trackers";
 import { getDayMetrics, saveDayMetrics, type DayMetrics } from "./metrics";
+import { listPhotos, signPhotos, type SignedPhoto } from "./photos";
+import { listSpendsForDay, type SpendRow } from "./spends";
 import { getProfile } from "./profile";
 import { dbFail, fail, fromZodError, ok, ServiceError, type Result } from "./result";
 
@@ -94,9 +96,14 @@ export type DayDetail = {
   minutesByCategory: { name: string; color: string | null; minutes: number }[];
   workouts: DayWorkout[];
   meals: DayMeal[];
+  /** Photos of the day with captions (FR-GYM-9), signed thumbnail and full-size URLs. */
+  dayPhotos: SignedPhoto[];
   metrics: DayMetrics | null;
   habits: HabitCheck[];
   trackers: TrackerWithValue[];
+  /** Spends (FR-SPEND-3), amounts in paise (₹ × 100). */
+  spends: SpendRow[];
+  spendTotalPaise: number;
   tags: Tag[];
   notes: { id: string; body: string; createdAt: string }[];
 };
@@ -119,7 +126,7 @@ export async function getDayDetail(ctx: ServiceContext, date: string): Promise<D
   const day = await getDay(ctx, date);
   if (!day) return { kind: "empty", date, today, isToday: kind === "today" };
 
-  const [summary, tasks, categories, workouts, meals, metrics, habits, notes, entries, trackers, dayTags] =
+  const [summary, tasks, categories, workouts, meals, metrics, habits, notes, entries, trackers, dayTags, spends] =
     await Promise.all([
       getDailySummary(ctx, day.id),
       ctx.db
@@ -170,6 +177,7 @@ export async function getDayDetail(ctx: ServiceContext, date: string): Promise<D
         .is("deleted_at", null),
       listTrackerValues(ctx, day.id),
       listTagsFor(ctx, "day", [day.id]),
+      listSpendsForDay(ctx, day.id, profile.timezone),
     ]);
   for (const r of [tasks, categories, workouts, meals, notes, entries]) {
     if (r.error) throw new ServiceError("Could not load the day", r.error.code);
@@ -186,7 +194,7 @@ export async function getDayDetail(ctx: ServiceContext, date: string): Promise<D
 
   const mealRows = meals.data ?? [];
   const taskRows = tasks.data ?? [];
-  const [thumbs, taskTags] = await Promise.all([
+  const [thumbs, taskTags, dayPhotoRows] = await Promise.all([
     mealThumbs(
       ctx,
       mealRows.map((m) => m.id),
@@ -196,7 +204,9 @@ export async function getDayDetail(ctx: ServiceContext, date: string): Promise<D
       "task",
       taskRows.map((t) => t.id),
     ),
+    listPhotos(ctx, "day", [day.id]),
   ]);
+  const dayPhotos = await signPhotos(ctx, dayPhotoRows, true);
 
   return {
     kind: "day",
@@ -265,19 +275,64 @@ export async function getDayDetail(ctx: ServiceContext, date: string): Promise<D
         thumbs: thumbs.get(m.id) ?? [],
       };
     }),
+    dayPhotos,
     metrics,
     habits,
     trackers,
+    spends,
+    spendTotalPaise: spends.reduce((t, s) => t + s.amountPaise, 0),
     tags: dayTags[day.id] ?? [],
     notes: (notes.data ?? []).map((n) => ({ id: n.id, body: n.body_md, createdAt: n.created_at })),
   };
 }
 
-export type GalleryPhoto = { id: string; mealId: string; mealType: string; url: string; eatenAt: string | null };
+export type GalleryKind = "all" | "meal" | "day";
+export type GalleryPhoto = {
+  id: string;
+  kind: "meal" | "day";
+  /** The meal for meal photos; null for day photos (they open the Day view). */
+  mealId: string | null;
+  mealType: string | null;
+  caption: string | null;
+  url: string;
+  eatenAt: string | null;
+};
 export type GalleryMonth = { month: string; days: { date: string; photos: GalleryPhoto[] }[]; total: number };
 
-/** Meal photos of one month grouped by date, newest first, with signed thumbnail URLs (FR-HIST-5). */
-export async function getMealPhotoMonth(ctx: ServiceContext, month: string): Promise<GalleryMonth> {
+type PhotoRow = {
+  id: string;
+  entity_id: string;
+  thumb_path: string | null;
+  storage_path: string;
+  created_at: string;
+  caption: string | null;
+};
+
+async function photosOf(ctx: ServiceContext, entityType: "meal" | "day", ids: string[]): Promise<PhotoRow[]> {
+  const rows: PhotoRow[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data, error } = await ctx.db
+      .from("photos")
+      .select("id, entity_id, thumb_path, storage_path, created_at, caption")
+      .eq("user_id", ctx.userId)
+      .eq("entity_type", entityType)
+      .in("entity_id", ids.slice(i, i + 100))
+      .is("deleted_at", null);
+    if (error) throw new ServiceError("Could not load photos", error.code);
+    rows.push(...(data ?? []));
+  }
+  return rows;
+}
+
+/**
+ * Meal photos and day photos (FR-HIST-5, FR-GYM-9) of one month grouped by date, newest first, with signed
+ * thumbnail URLs. `kind` filters to meal photos or day photos. Within a date, day photos come first.
+ */
+export async function getPhotoMonth(
+  ctx: ServiceContext,
+  month: string,
+  kind: GalleryKind = "all",
+): Promise<GalleryMonth> {
   if (!isIsoMonth(month)) throw new ServiceError(`Invalid month: ${month}`);
   const { from, to } = monthRange(month);
   const days = await ctx.db
@@ -288,51 +343,61 @@ export async function getMealPhotoMonth(ctx: ServiceContext, month: string): Pro
     .lte("date", to)
     .is("deleted_at", null);
   if (days.error) throw new ServiceError("Could not load photos", days.error.code);
+  const dateByDay = new Map<string, string>();
   const meals = new Map<string, { date: string; type: string; eatenAt: string | null; createdAt: string }>();
   for (const d of days.data ?? []) {
+    dateByDay.set(d.id, d.date);
     for (const m of d.meals ?? []) {
       if (m.deleted_at === null)
         meals.set(m.id, { date: d.date, type: m.type, eatenAt: m.eaten_at, createdAt: m.created_at });
     }
   }
   const empty: GalleryMonth = { month, days: [], total: 0 };
-  if (meals.size === 0) return empty;
+  const [mealRows, dayRows] = await Promise.all([
+    kind === "day" ? [] : photosOf(ctx, "meal", [...meals.keys()]),
+    kind === "meal" ? [] : photosOf(ctx, "day", [...dateByDay.keys()]),
+  ]);
+  if (mealRows.length + dayRows.length === 0) return empty;
 
-  const mealIds = [...meals.keys()];
-  const rows: { id: string; entity_id: string; thumb_path: string | null; storage_path: string; created_at: string }[] =
-    [];
-  for (let i = 0; i < mealIds.length; i += 100) {
-    const { data, error } = await ctx.db
-      .from("photos")
-      .select("id, entity_id, thumb_path, storage_path, created_at")
-      .eq("user_id", ctx.userId)
-      .eq("entity_type", "meal")
-      .in("entity_id", mealIds.slice(i, i + 100))
-      .is("deleted_at", null);
-    if (error) throw new ServiceError("Could not load photos", error.code);
-    rows.push(...(data ?? []));
-  }
-  if (rows.length === 0) return empty;
-
-  const paths = rows.map((p) => p.thumb_path ?? p.storage_path);
+  const paths = [...mealRows, ...dayRows].map((p) => p.thumb_path ?? p.storage_path);
   const signed = await ctx.db.storage.from("photos").createSignedUrls(paths, THUMB_TTL_SECONDS);
   const urlByPath = new Map((signed.data ?? []).flatMap((s) => (s.signedUrl && s.path ? [[s.path, s.signedUrl]] : [])));
 
   const byDate = new Map<string, (GalleryPhoto & { sortKey: string })[]>();
-  for (const p of rows) {
+  const push = (date: string, photo: GalleryPhoto & { sortKey: string }) => {
+    const list = byDate.get(date) ?? [];
+    list.push(photo);
+    byDate.set(date, list);
+  };
+  for (const p of mealRows) {
     const meal = meals.get(p.entity_id);
     const url = urlByPath.get(p.thumb_path ?? p.storage_path);
     if (!meal || !url) continue;
-    const list = byDate.get(meal.date) ?? [];
-    list.push({
+    push(meal.date, {
       id: p.id,
+      kind: "meal",
       mealId: p.entity_id,
       mealType: meal.type,
+      caption: null,
       url,
       eatenAt: meal.eatenAt,
-      sortKey: `${meal.eatenAt ?? meal.createdAt}|${p.created_at}`,
+      sortKey: `1|${meal.eatenAt ?? meal.createdAt}|${p.created_at}`,
     });
-    byDate.set(meal.date, list);
+  }
+  for (const p of dayRows) {
+    const date = dateByDay.get(p.entity_id);
+    const url = urlByPath.get(p.thumb_path ?? p.storage_path);
+    if (!date || !url) continue;
+    push(date, {
+      id: p.id,
+      kind: "day",
+      mealId: null,
+      mealType: null,
+      caption: p.caption,
+      url,
+      eatenAt: null,
+      sortKey: `0|${p.created_at}`,
+    });
   }
   const grouped = [...byDate.entries()]
     .sort((a, b) => b[0].localeCompare(a[0]))
@@ -340,7 +405,15 @@ export async function getMealPhotoMonth(ctx: ServiceContext, month: string): Pro
       date,
       photos: list
         .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
-        .map((p) => ({ id: p.id, mealId: p.mealId, mealType: p.mealType, url: p.url, eatenAt: p.eatenAt })),
+        .map((p): GalleryPhoto => ({
+          id: p.id,
+          kind: p.kind,
+          mealId: p.mealId,
+          mealType: p.mealType,
+          caption: p.caption,
+          url: p.url,
+          eatenAt: p.eatenAt,
+        })),
     }));
   return { month, days: grouped, total: grouped.reduce((n, d) => n + d.photos.length, 0) };
 }

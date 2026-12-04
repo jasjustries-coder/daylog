@@ -12,6 +12,7 @@ const KIND_LABEL: Record<SearchHitKind, string> = {
   note: "Note",
   meal: "Meal note",
   meal_item: "Meal",
+  spend: "Spend",
 };
 
 /** Snippet with search hits in <mark>; built from text runs, never from HTML. */

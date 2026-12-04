@@ -7,9 +7,9 @@ import { dbFail, fromZodError, ok, ServiceError, type Result } from "./result";
 
 /**
  * History search and filters (FR-HIST-3/4) over the SQL functions `search_history` and `history_filter_days`
- * (migration 20261202000003). Reused by the MCP `search` tool.
+ * (migrations 20261202000003, 20261205000001 adds spend notes). Reused by the MCP `search` tool.
  */
-export type SearchHitKind = "task" | "reflection" | "note" | "meal" | "meal_item";
+export type SearchHitKind = "task" | "reflection" | "note" | "meal" | "meal_item" | "spend";
 
 export type SearchHit = {
   date: string;

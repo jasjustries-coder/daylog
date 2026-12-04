@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ChartLine } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
-import { ChartsSkeleton, LazyInsightsCharts } from "@/components/insights/lazy-charts";
+import { ChartsSkeleton, LazyInsightsCharts, LazySpendCharts } from "@/components/insights/lazy-charts";
 import { PrTimeline, SkipsPanel, WhatWorksPanel } from "@/components/insights/panels";
 import { RangePicker } from "@/components/insights/range-picker";
 import { PageHeader } from "@/components/page-header";
@@ -12,6 +12,7 @@ import { longDate, resolveRange } from "@/lib/insights";
 import { getUserContext } from "@/lib/services/context";
 import { getInsights } from "@/lib/services/insights";
 import { getProfile } from "@/lib/services/profile";
+import { getSpendInsights } from "@/lib/services/spend-insights";
 
 export const metadata: Metadata = { title: "Insights" };
 
@@ -29,14 +30,17 @@ export default function InsightsPage({ searchParams }: PageProps<"/insights">) {
   );
 }
 
-// Two round trips: the profile (for today's date) and one get_insights RPC for every number on the screen.
+// Three round trips: the profile (for today's date), then get_insights and get_spend_insights in parallel.
 async function InsightsBody({ searchParams }: { searchParams: PageProps<"/insights">["searchParams"] }) {
   const params = await searchParams;
   const ctx = await getUserContext();
   const profile = await getProfile(ctx);
   const today = todayFor(profile);
   const range = resolveRange(params, today);
-  const insights = await getInsights(ctx, { from: range.from, to: range.to });
+  const [insights, spending] = await Promise.all([
+    getInsights(ctx, { from: range.from, to: range.to }),
+    getSpendInsights(ctx, { from: range.from, to: range.to }),
+  ]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -73,6 +77,13 @@ async function InsightsBody({ searchParams }: { searchParams: PageProps<"/insigh
           </div>
         </>
       )}
+
+      <section aria-labelledby="spending-title" className="flex flex-col gap-3">
+        <h2 id="spending-title" className="text-lg font-semibold">
+          Spending
+        </h2>
+        <LazySpendCharts data={spending} />
+      </section>
     </div>
   );
 }

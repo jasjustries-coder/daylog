@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { getUserContext } from "@/lib/services/context";
-import { categories, exercises, foods, habits, trackers } from "@/lib/services/libraries";
+import { categories, exercises, foods, habits, spendCategories, trackers } from "@/lib/services/libraries";
 import { updateProfile } from "@/lib/services/profile";
 import type { Result } from "@/lib/services/result";
 import * as templates from "@/lib/services/templates";
@@ -30,6 +30,19 @@ export async function deleteCategory(id: string) {
 }
 export async function restoreCategory(id: string) {
   return run((ctx) => categories.restore(ctx, id));
+}
+
+export async function createSpendCategory(input: unknown) {
+  return run((ctx) => spendCategories.create(ctx, input));
+}
+export async function updateSpendCategory(id: string, input: unknown) {
+  return run((ctx) => spendCategories.update(ctx, id, input));
+}
+export async function deleteSpendCategory(id: string) {
+  return run((ctx) => spendCategories.softDelete(ctx, id));
+}
+export async function restoreSpendCategory(id: string) {
+  return run((ctx) => spendCategories.restore(ctx, id));
 }
 
 export async function createExercise(input: unknown) {

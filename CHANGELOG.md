@@ -1,5 +1,99 @@
 # Changelog
 
+## Phase 3.5 — Extras
+
+### Slice P: photo of the day and meal photo suggestions (FR-GYM-9, FR-FOOD-8)
+
+- Photo of the day: Today has a "Day photo" card (add one or more photos, camera first) and the quick-add sheet a
+  "Photo of the day" row that opens the rear camera straight away. Same pipeline as meal photos (`lib/photos/`:
+  on-device WebP ≤ 1600 px + thumbnail, EXIF dropped, IndexedDB queue with retry and offline), stored as
+  `photos.entity_type = 'day'`. Tap a photo for full size, an optional caption (≤ 300 characters) and Delete; the
+  ✕ on a tile deletes with a 5-second Undo, then the server removes both files (as for meals). The Day view has a
+  "Day photos" section with the same controls.
+- Gallery: `/history/photos` is now "Photos" with an All / Meals / Day photos filter (`?kind=`), kept across month
+  navigation. Day photos show their caption and open the Day view; meal photos open the meal as before.
+- Meal photo suggestions (FR-FOOD-8, Google Gemini free tier): after a camera-first meal, the meal screen asks
+  for suggestions as soon as the photo has uploaded; "Suggest items from photo" asks again for the latest photo.
+  The server downloads the stored photo and calls `models/{GEMINI_MODEL}:generateContent` (default
+  `gemini-3.5-flash-lite`, the stable free-tier Flash-Lite at https://ai.google.dev/gemini-api/docs/models) with a
+  prompt tuned for Indian home food and a JSON answer; Zod validates each item (name, portion, kcal, protein,
+  carbs, fat, confidence). Names that match My Foods use the My Foods values (badge "My Foods"). The review list
+  lets the owner edit name, kcal and protein or untick rows (unsure items start unticked); "Add N items" saves
+  them as meal items, Dismiss saves nothing. No key, switched off, the daily budget used (50 calls, Postgres
+  `private.photo_ai_usage` via `photo_ai_hit`), Google's 429, a 10-second timeout or an unreadable photo → one
+  friendly line and the usual manual buttons. Settings → Profile has the on/off switch and the "photos are sent to
+  Google" note. No CSP change (server-side call).
+- Agent tool `suggest_meal_items(photo_id)` (read scope), same service. Owner setup: `docs/SETUP-GEMINI.md`.
+- Migration `20261205000002_photos_ai.sql`: `photos.caption`, `profiles.photo_ai_enabled` (default true),
+  `private.photo_ai_usage` and `public.photo_ai_hit(user, day, limit)`.
+- Tests: unit `tests/unit/photo-ai.test.ts` (request shape, response parsing and Zod, My Foods matching, budget
+  window and limit); RLS (budget counted per user, other users and anon refused); Playwright
+  `photo-extras.spec.ts` (quick-add day photo with caption, Day view, gallery filter, delete with Undo and file
+  removal; suggestions review → edit → untick → add, Dismiss saves nothing) against a Gemini stand-in on the
+  existing fixture server (`GEMINI_BASE_URL`).
+
+#### Assumptions
+
+- The daily budget follows the Pacific calendar, since that is when Gemini's free-tier daily quota resets; the
+  limit is per user and counts every call, including failed ones.
+- A suggestion's portion goes into the item name ("Dal (1 katori)") with quantity 1, since meal items have no
+  portion field; matched My Foods items are added as a ×1 copy unless their values were edited.
+- Suggestions use the latest photo of the meal. Captions are for day photos only (meal photos keep the meal note).
+- A quick-add day photo taken offline goes to the last day Today showed on that device.
+
+### Slice S — Spending (FR-SPEND-1..4, owner request, not in the PRD)
+
+New requirements, numbered here:
+
+- **FR-SPEND-1** Log a spend: amount in ₹, category, optional note, time (default now; the day comes from the 04:00
+  rollover like every log). Quick-add "Spend" logs in ≤ 3 taps from Today. Edit and delete with a 5-second Undo;
+  soft deletes.
+- **FR-SPEND-2** Spend categories editable in More → Spend categories, with colour dots. Defaults per user (Food,
+  Travel, Shopping, Bills, Health, Entertainment, Other): sign-up trigger plus a backfill for existing users.
+- **FR-SPEND-3** Today shows "Spent today" (total + list); the Day view shows spends; History search covers spend
+  notes.
+- **FR-SPEND-4** Insights: spend by category, daily trend and monthly totals for the range. Agent tools `log_spend`
+  (write, audited, undo in Agent activity) and `list_spends(from, to)`; spends in `get_day` and `export_data`.
+
+What was built:
+
+- Migration `20261205000001_spending.sql`: tables `spend_categories` and `spends` (user_id, day_id, deleted_at,
+  updated_at trigger, RLS with the four owner policies, index `(user_id, day_id)`, an index for the note search),
+  `private.seed_default_spend_categories` called from `handle_new_user` and backfilled, `get_spend_insights` (security
+  invoker: by category, per day with zero days, per calendar month) and `search_history` with a `spend` kind.
+- `lib/spend.ts` (₹ parsing and formatting with Indian grouping, ₹1,25,000; lakh/crore axis labels),
+  `lib/schemas/spend.ts`, `lib/services/spends.ts`, `lib/services/spend-insights.ts`, spend categories in
+  `lib/services/libraries.ts`.
+- Today: "Spent today" card (`components/spend/`) with Add, tap a row to edit (amount, category, note, 24-hour time)
+  or delete with Undo; quick-add "Spend" opens its sheet in place (no navigation, so instant and offline-safe; the
+  `/?log=spend` deep link opens it too) with the amount focused on the decimal keypad.
+  Logging goes through the offline queue (`spend.add`); edits and deletes are online only like other edits.
+- Day view "Spent" section; History search hits labelled "Spend"; Settings → Spend categories (the task categories
+  editor with a `kind`).
+- Insights: a "Spending" section (by category, daily spend, monthly total) loaded with the same dynamic import as
+  the other charts. `get_insights` and `get_spend_insights` run in parallel: three round trips in total.
+- Agents: `log_spend`, `list_spends`; `get_day` returns `spends` and `spendTotalPaise`; `get_insights` adds
+  `spending`; `export_data` includes `spend_categories` and `spends`; `spends` joins the audit tables.
+- Tests: unit `tests/unit/spend.test.ts`; RLS `tests/rls/spending.test.ts` (defaults, anon and other user isolation,
+  amount check, insights totals, search) and a spends row in the all-tables fixture; Playwright
+  `tests/e2e/spending.spec.ts` and one `log_spend` call with undo in `tests/e2e/agent-access.spec.ts`.
+
+#### Assumptions
+
+- Amounts are stored as integer paise (`amount_paise bigint`, ₹1 = 100 paise), so sums are exact; one spend is
+  between ₹0.01 and ₹1 crore. Agents send and receive rupees (`amount: 249.5`); `get_day`, `get_insights` and
+  exports carry paise, named as such.
+- "≤ 3 taps": the sheet preselects the category of the most recent spend (the first category when there is none),
+  so + → Spend → type amount → Save is three taps; picking another category is one more. The card's Add button gives
+  the same flow from Today without the quick-add sheet.
+- Spend categories are a separate table from task categories (different defaults and meaning). Deleting one keeps
+  its spends; they show as "No category".
+- A back-filled spend (agent `date` without `time`) gets 12:00 on that day; editing keeps a spend on its day and
+  only changes the time.
+- "Monthly total" is per calendar month for the part of the month inside the selected range. The Spending section
+  shows on Insights even below the three-logged-days threshold of the other charts.
+- After logging, the toast's Undo soft-deletes the new spend (same 5 seconds as delete).
+
 ## Phase 3 — Full v1 (in progress)
 
 ### Plan fixes (owner review: FR-PLAN-1/3/5, FR-GYM-5, FR-ANL-1)

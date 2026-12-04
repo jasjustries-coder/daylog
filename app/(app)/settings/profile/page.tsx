@@ -4,7 +4,9 @@ import { PageHeader } from "@/components/page-header";
 import { ProfileForm } from "@/components/settings/profile-form";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getUserContext } from "@/lib/services/context";
+import { getPhotoAiStatus } from "@/lib/services/photo-ai";
 import { getProfile } from "@/lib/services/profile";
+import { PhotoAiSetting } from "@/components/settings/photo-ai-setting";
 import { BackToSettings } from "../back-link";
 
 export const metadata: Metadata = { title: "Profile and targets" };
@@ -23,7 +25,12 @@ export default function ProfilePage() {
 
 async function Profile() {
   const ctx = await getUserContext();
-  const profile = await getProfile(ctx);
+  const [profile, photoAi] = await Promise.all([getProfile(ctx), getPhotoAiStatus(ctx)]);
   const timeZones = Intl.supportedValuesOf("timeZone");
-  return <ProfileForm profile={profile} timeZones={timeZones} />;
+  return (
+    <div className="flex flex-col gap-10">
+      <ProfileForm profile={profile} timeZones={timeZones} />
+      <PhotoAiSetting configured={photoAi.configured} enabled={profile.photo_ai_enabled} />
+    </div>
+  );
 }

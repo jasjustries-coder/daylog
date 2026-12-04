@@ -7,6 +7,7 @@ import { createMealAction } from "@/components/offline/actions";
 import { createClient } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { queueMealPhoto } from "./photo-queue";
+import { requestAutoSuggest } from "./photo-suggestions";
 
 /**
  * Camera-first meal logging (FR-FOOD-1, FR-FOOD-4): create the meal, open it, and let the photo
@@ -39,6 +40,8 @@ export function useStartMeal() {
         });
         return;
       }
+      // Camera first: the meal screen asks for item suggestions once this photo has uploaded (FR-FOOD-8).
+      if (file) requestAutoSuggest(result.data.id);
       router.push(`/meal/${result.data.id}`);
       if (file) {
         queueMealPhoto(file, { userId: result.data.userId, mealId: result.data.id }).catch(() =>

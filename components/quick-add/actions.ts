@@ -1,6 +1,16 @@
-import { Activity, Camera, Droplet, Dumbbell, ListTodo, NotebookPen, type LucideIcon } from "lucide-react";
+import {
+  Activity,
+  Camera,
+  Droplet,
+  Dumbbell,
+  ImagePlus,
+  IndianRupee,
+  ListTodo,
+  NotebookPen,
+  type LucideIcon,
+} from "lucide-react";
 
-export type QuickAddId = "task" | "meal" | "water" | "workout" | "note" | "metric";
+export type QuickAddId = "task" | "meal" | "water" | "spend" | "workout" | "note" | "metric" | "photo";
 
 /**
  * Entries of the Today quick-add sheet (PRD §6). Feature slices plug in by pointing `href` at their
@@ -20,6 +30,15 @@ export const QUICK_ADD_ACTIONS: readonly QuickAddAction[] = [
   { id: "meal", label: "Meal", description: "Camera first, then items", icon: Camera, href: "/#food", ready: true },
   // One tap logs a glass (FR-FOOD-6); the sheet runs it in place instead of navigating.
   { id: "water", label: "Water", description: "Add 250 ml", icon: Droplet, href: "/#food", ready: true },
+  // Opens the "Spent today" sheet with the amount focused (FR-SPEND-1): +, Spend, amount, Save.
+  {
+    id: "spend",
+    label: "Spend",
+    description: "Amount in ₹ and a category",
+    icon: IndianRupee,
+    href: "/?log=spend",
+    ready: true,
+  },
   {
     id: "workout",
     label: "Workout",
@@ -42,6 +61,15 @@ export const QUICK_ADD_ACTIONS: readonly QuickAddAction[] = [
     description: "Weight, sleep, steps",
     icon: Activity,
     href: "/?log=metric",
+    ready: true,
+  },
+  // Camera first (FR-GYM-9): the sheet opens the camera in place and attaches the photo to today.
+  {
+    id: "photo",
+    label: "Photo of the day",
+    description: "Camera first, caption later",
+    icon: ImagePlus,
+    href: "/#day-photos",
     ready: true,
   },
 ];

@@ -45,9 +45,20 @@ export const scaleSchema = z.union(
 
 export const comboNameSchema = z.string().trim().min(1, "Enter a name").max(80, "Keep it under 80 characters");
 
+/** Photos belong to a meal, or to a day ("photo of the day", FR-GYM-9). */
+export const photoEntitySchema = z.enum(["meal", "day"]);
+
+/** Optional caption of a day photo; blank clears it. */
+export const photoCaptionSchema = z
+  .string()
+  .trim()
+  .max(300, "Keep the caption under 300 characters")
+  .nullish()
+  .transform((v) => (v ? v : null));
+
 export const recordPhotoSchema = z.object({
   id: z.uuid(),
-  entity_type: z.literal("meal"),
+  entity_type: photoEntitySchema,
   entity_id: z.uuid(),
   storage_path: z.string().min(1).max(300),
   thumb_path: z.string().min(1).max(300),

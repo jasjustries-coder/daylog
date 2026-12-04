@@ -2,7 +2,7 @@ import "server-only";
 
 import type { Tables } from "@/lib/supabase/database.types";
 import { isOwnPhotoPath, PHOTO_BUCKET, photoPaths, SIGNED_URL_SECONDS } from "@/lib/photos/paths";
-import { photoUploadSchema, recordPhotoSchema } from "@/lib/schemas/meals";
+import { photoCaptionSchema, photoUploadSchema, recordPhotoSchema } from "@/lib/schemas/meals";
 import { idSchema } from "@/lib/schemas/settings";
 import type { ServiceContext } from "./context";
 import { dbFail, fail, fromZodError, ok, ServiceError, type Result } from "./result";
@@ -12,10 +12,11 @@ import { dbFail, fail, fromZodError, ok, ServiceError, type Result } from "./res
  * this records the row, signs short-lived URLs for display and removes files when a photo or meal goes.
  */
 export type Photo = Tables<"photos">;
-export type PhotoEntity = "meal";
+export type PhotoEntity = "meal" | "day";
 export type SignedPhoto = {
   id: string;
   entityId: string;
+  caption: string | null;
   thumbUrl: string | null;
   url: string | null;
   width: number | null;
@@ -23,15 +24,14 @@ export type SignedPhoto = {
 };
 
 async function entityExists(ctx: ServiceContext, entityType: PhotoEntity, entityId: string): Promise<boolean> {
-  if (entityType !== "meal") return false;
   const { data, error } = await ctx.db
-    .from("meals")
+    .from(entityType === "meal" ? "meals" : "days")
     .select("id")
     .eq("id", entityId)
     .eq("user_id", ctx.userId)
     .is("deleted_at", null)
     .maybeSingle();
-  if (error) throw new ServiceError("Could not check the meal", error.code);
+  if (error) throw new ServiceError(`Could not check the ${entityType}`, error.code);
   return !!data;
 }
 
@@ -147,6 +147,7 @@ export async function signPhotos(ctx: ServiceContext, photos: Photo[], full = fa
   return photos.map((p) => ({
     id: p.id,
     entityId: p.entity_id,
+    caption: p.caption,
     thumbUrl: urls.get(p.thumb_path ?? p.storage_path) ?? null,
     url: full ? (urls.get(p.storage_path) ?? null) : null,
     width: p.width,
@@ -167,6 +168,29 @@ async function setPhotoDeleted(ctx: ServiceContext, id: unknown, deleted: boolea
   if (error) return dbFail(error);
   if (!data) return fail("That photo no longer exists.");
   return ok({ id: parsed.data });
+}
+
+/** Sets or clears a photo's caption (day photos, FR-GYM-9). */
+export async function setPhotoCaption(
+  ctx: ServiceContext,
+  id: unknown,
+  caption: unknown,
+): Promise<Result<{ id: string; caption: string | null }>> {
+  const parsedId = idSchema.safeParse(id);
+  if (!parsedId.success) return fail("Unknown photo");
+  const parsed = photoCaptionSchema.safeParse(caption);
+  if (!parsed.success) return fromZodError(parsed.error);
+  const { data, error } = await ctx.db
+    .from("photos")
+    .update({ caption: parsed.data })
+    .eq("id", parsedId.data)
+    .eq("user_id", ctx.userId)
+    .is("deleted_at", null)
+    .select("id, caption")
+    .maybeSingle();
+  if (error) return dbFail(error, "Could not save the caption.");
+  if (!data) return fail("That photo no longer exists.");
+  return ok(data);
 }
 
 export const softDeletePhoto = (ctx: ServiceContext, id: unknown) => setPhotoDeleted(ctx, id, true);
