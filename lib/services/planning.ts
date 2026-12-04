@@ -133,7 +133,9 @@ export async function planWorkout(ctx: ServiceContext, input: unknown): Promise<
 
 /**
  * Starts today's planned workout: it becomes the real workout (not planned, started now), keeps its template,
- * and marks the day "went" when no gym status was set.
+ * and marks the day "went" when no gym status was set. Idempotent: the conversion is one conditional update
+ * (only while still planned), so a repeat or concurrent call never inserts a second workout; it returns the
+ * same workout id.
  */
 export async function startPlannedWorkout(ctx: ServiceContext, id: unknown): Promise<Result<{ id: string }>> {
   const idParsed = idSchema.safeParse(id);
@@ -150,7 +152,21 @@ export async function startPlannedWorkout(ctx: ServiceContext, id: unknown): Pro
     .select("id")
     .maybeSingle();
   if (error) return dbFail(error, "Could not start the workout.");
-  if (!data) return fail("That planned workout is not on today's plan any more.");
+  if (!data) {
+    // Already started (double tap, retry): hand back the same workout.
+    const { data: started, error: readError } = await ctx.db
+      .from("workouts")
+      .select("id")
+      .eq("id", idParsed.data)
+      .eq("user_id", ctx.userId)
+      .eq("day_id", day.id)
+      .eq("is_planned", false)
+      .is("deleted_at", null)
+      .maybeSingle();
+    if (readError) return dbFail(readError, "Could not start the workout.");
+    if (started) return ok({ id: started.id });
+    return fail("That planned workout is not on today's plan any more.");
+  }
   if (!day.gym_status) {
     await ctx.db
       .from("days")

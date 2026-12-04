@@ -286,7 +286,8 @@ test("plan tomorrow: carry over, add, edit, delete with undo", async ({ page }, 
   // timer, so move the pointer away and let it close before clicking.
   await page.mouse.move(0, 0);
   await expect(page.getByText("Carried 1 task to tomorrow")).toBeHidden({ timeout: 10_000 });
-  await page.getByRole("button", { name: "Add task" }).click();
+  // The button under the list or in its empty state (phones also have the floating one).
+  await page.getByRole("button", { name: "Add task", exact: true }).first().click();
   await dialog(page).getByLabel("Task", { exact: true }).fill(planned);
   await dialog(page).getByRole("radio", { name: "P1" }).click();
   await dialog(page).getByLabel("Start", { exact: true }).fill("0900");

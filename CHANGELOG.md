@@ -2,6 +2,48 @@
 
 ## Phase 3 — Full v1 (in progress)
 
+### Plan fixes (owner review: FR-PLAN-1/3/5, FR-GYM-5, FR-ANL-1)
+
+- Plan tomorrow: the empty card ("Nothing planned for tomorrow yet") has an "Add task" button and the whole card
+  opens the add sheet; with tasks, an "Add task" button sits under the list. The floating button stays on phones
+  and tablets (hidden on desktop, where the list button is in view). One shared sheet:
+  `components/plan/add-task-sheet.tsx`.
+- Timeline: every free 30-minute slot is a button ("Free slot 09:00–09:30"). Tap or click opens the add sheet at
+  that slot (start, start + 30, estimate 30). Slots sit under the blocks, so dragging a block never hits one. The
+  grid now shows with no timed tasks too. Keyboard: the slots are one tab stop; arrow keys, Home and End move
+  between them, Enter opens the sheet.
+- Add-task form: the grey "09:00 / 10:30 / 30" placeholders are gone ("--:--"). On Plan, a new task starts with
+  real values: the next free slot (`nextFreeSlot` in `lib/timeline.ts`: after the latest planned end, rounded up
+  to the half hour, 09:00 when nothing is timed, never past 23:30–24:00) and a 30-minute estimate. Until the end
+  is typed, it follows start + estimate (`impliedEnd`). "No time" clears all three for an untimed task; "Use
+  10:00–10:30" puts the slot back.
+- Gym: Start on a planned workout and the Start workout sheet's tiles ignore a second tap (disabled and
+  "Starting…" from the first tap). Server side, `startPlannedWorkout` converts only while the row is still
+  planned (one conditional update) and a repeat call returns the same workout id. `startWorkout` with a template
+  returns that template's workout when it is already in progress on the day instead of starting a duplicate.
+- Score: migration `20261204000001_plan_fixes.sql`. A day after the owner's today (profile timezone and day start
+  hour) or a 'planned' day with no activity scores null instead of 0. Activity = a task done/doing/skipped, a real
+  workout, eaten food, a habit done, or gym went/skipped. A status change (planned → in progress) rescores the
+  day. Today in progress and closed days score as before. The migration rescores existing planned and recent days.
+- Tests: unit `tests/unit/next-free-slot.test.ts`; RLS `tests/rls/plan-fixes.test.ts` (future/planned null, today
+  0 of 3, closed unchanged, concurrent and repeat planned start, template start while in progress);
+  `tests/rls/score.test.ts` moved its days from 2027 to 2021 (future days no longer score); Playwright
+  `planning.spec.ts` (empty-state or list add with default times saved, tap a free slot with the estimate moving
+  the end, keyboard slot, "No time") and `gym.spec.ts` (double-tap Start on a planned workout and on a template
+  starts one workout).
+
+#### Assumptions
+
+- Today's add task stays untimed by default (unplanned tasks happen now, a guessed slot would be wrong). It
+  shares the form, so it gets the new "--:--" placeholders and the "No time" button once a time is typed.
+- A template's workout already in progress today is reopened rather than duplicated, even minutes later. A
+  workout with no template has no server-side de-duplication: two different empty workouts on purpose stay
+  possible, and the buttons ignore double taps.
+- Free-slot buttons are 32 px tall (one 30-minute row) on phones; the floating and list buttons remain the 44 px
+  targets.
+- A past day still 'planned' with nothing logged now scores null; opening the app closes such days, and a
+  closed day scores as before.
+
 ### Security review fixes (agent access)
 
 - `/api/mcp` accepts one JSON-RPC message per request (batches return 400), so every tool call counts against the

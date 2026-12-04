@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { todayFor } from "../../lib/day";
 import { E2E_OWNER_EMAIL, localSupabase } from "./local-env";
 import { nextServerAction } from "./server-actions";
 
@@ -222,4 +223,80 @@ test("cardio workout from quick add: time, distance, heart rate; delete set with
   await page.getByRole("button", { name: "Delete workout" }).click();
   await page.waitForURL((url) => url.pathname === "/");
   await expect(page.getByText("Workout deleted").first()).toBeVisible();
+});
+
+/** Admin client and the test owner's id, for setting up and checking rows directly. */
+async function ownerDb() {
+  const sb = localSupabase();
+  const db = createClient(sb.apiUrl, sb.secretKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data } = await db.auth.admin.listUsers({ perPage: 1000 });
+  const user = data.users.find((u) => u.email === E2E_OWNER_EMAIL);
+  if (!user) throw new Error("test owner missing");
+  return { db, userId: user.id };
+}
+
+async function liveWorkouts(templateId: string) {
+  const { db } = await ownerDb();
+  const { data, error } = await db
+    .from("workouts")
+    .select("id, is_planned")
+    .eq("template_id", templateId)
+    .is("deleted_at", null);
+  if (error) throw error;
+  return data;
+}
+
+test("double-tapping Start on a planned workout or a template starts one workout", async ({ page }, info) => {
+  const { db, userId } = await ownerDb();
+  const planName = `E2E Push ${info.project.name} ${Date.now()}`;
+  const tplName = `E2E Pull ${info.project.name} ${Date.now()}`;
+  await page.goto("/"); // creates today's day
+  const { data: templates, error } = await db
+    .from("workout_templates")
+    .insert([
+      { user_id: userId, name: planName },
+      { user_id: userId, name: tplName },
+    ])
+    .select("id, name");
+  if (error) throw error;
+  const planTpl = templates.find((t) => t.name === planName)!.id;
+  const pullTpl = templates.find((t) => t.name === tplName)!.id;
+  const { data: profile } = await db.from("profiles").select("timezone, day_start_hour").eq("id", userId).single();
+  const { data: today } = await db
+    .from("days")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("date", todayFor(profile!))
+    .single();
+  const { data: planned, error: planError } = await db
+    .from("workouts")
+    .insert({ user_id: userId, day_id: today!.id, template_id: planTpl, is_planned: true })
+    .select("id")
+    .single();
+  if (planError) throw planError;
+
+  // Planned workout: two quick taps, one workout (the planned row itself), and its logger opens.
+  await page.reload();
+  const start = gymCard(page).getByRole("button", { name: `Start planned ${planName}` });
+  await start.dblclick();
+  await page.waitForURL(`**/workout/${planned.id}`);
+  await expect(page.getByRole("button", { name: "Delete workout" })).toBeVisible();
+  expect(await liveWorkouts(planTpl)).toEqual([{ id: planned.id, is_planned: false }]);
+
+  // Template from the Start workout sheet: two quick taps, one workout.
+  await page.goto("/");
+  await gymCard(page).getByRole("button", { name: "Start workout" }).click();
+  await page
+    .getByRole("dialog", { name: "Start workout" })
+    .getByRole("button", { name: `Start ${tplName}` })
+    .dblclick();
+  await page.waitForURL(uuidUrl);
+  await expect(page.getByRole("button", { name: "Delete workout" })).toBeVisible();
+  const pulled = await liveWorkouts(pullTpl);
+  expect(pulled).toHaveLength(1);
+  expect(page.url()).toContain(pulled[0]!.id);
+
+  const now = new Date().toISOString();
+  await db.from("workouts").update({ deleted_at: now }).in("template_id", [planTpl, pullTpl]);
+  await db.from("workout_templates").update({ deleted_at: now }).in("id", [planTpl, pullTpl]);
 });

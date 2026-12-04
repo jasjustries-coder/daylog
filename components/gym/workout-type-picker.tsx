@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Activity, ClipboardList, Dumbbell, HeartPulse, Trophy, type LucideIcon } from "lucide-react";
@@ -38,11 +38,16 @@ export function WorkoutTypePicker({
 }) {
   const router = useRouter();
   const [pending, setPending] = useState<string | null>(null);
+  // Guards a second tap that lands before the disabled state renders (one workout per tap, never two).
+  const busy = useRef(false);
 
   async function run(key: string, action: () => Promise<Result<{ id: string }>>) {
+    if (busy.current) return;
+    busy.current = true;
     setPending(key);
     const result = await action();
     if (!result.ok) {
+      busy.current = false;
       setPending(null);
       toast.error(result.error);
       return;
