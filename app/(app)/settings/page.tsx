@@ -79,8 +79,8 @@ const LINKS: { href: string; label: string; description: string; icon: LucideIco
   },
   {
     href: "/settings/install",
-    label: "Install on iPhone",
-    description: "Add Daylog to your home screen",
+    label: "Install the app",
+    description: "Android and iPhone home-screen steps",
     icon: Smartphone,
   },
 ];
