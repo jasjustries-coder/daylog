@@ -26,7 +26,8 @@ export type AuditTable =
   | "day_metrics"
   | "notes"
   | "photos"
-  | "tracker_values";
+  | "tracker_values"
+  | "spends";
 
 /** What a write handler reports so the call can be audited and undone (FR-AGT-6). */
 export interface AuditTrail {

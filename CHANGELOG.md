@@ -41,6 +41,59 @@
 - Suggestions use the latest photo of the meal. Captions are for day photos only (meal photos keep the meal note).
 - A quick-add day photo taken offline goes to the last day Today showed on that device.
 
+### Slice S — Spending (FR-SPEND-1..4, owner request, not in the PRD)
+
+New requirements, numbered here:
+
+- **FR-SPEND-1** Log a spend: amount in ₹, category, optional note, time (default now; the day comes from the 04:00
+  rollover like every log). Quick-add "Spend" logs in ≤ 3 taps from Today. Edit and delete with a 5-second Undo;
+  soft deletes.
+- **FR-SPEND-2** Spend categories editable in More → Spend categories, with colour dots. Defaults per user (Food,
+  Travel, Shopping, Bills, Health, Entertainment, Other): sign-up trigger plus a backfill for existing users.
+- **FR-SPEND-3** Today shows "Spent today" (total + list); the Day view shows spends; History search covers spend
+  notes.
+- **FR-SPEND-4** Insights: spend by category, daily trend and monthly totals for the range. Agent tools `log_spend`
+  (write, audited, undo in Agent activity) and `list_spends(from, to)`; spends in `get_day` and `export_data`.
+
+What was built:
+
+- Migration `20261205000001_spending.sql`: tables `spend_categories` and `spends` (user_id, day_id, deleted_at,
+  updated_at trigger, RLS with the four owner policies, index `(user_id, day_id)`, an index for the note search),
+  `private.seed_default_spend_categories` called from `handle_new_user` and backfilled, `get_spend_insights` (security
+  invoker: by category, per day with zero days, per calendar month) and `search_history` with a `spend` kind.
+- `lib/spend.ts` (₹ parsing and formatting with Indian grouping, ₹1,25,000; lakh/crore axis labels),
+  `lib/schemas/spend.ts`, `lib/services/spends.ts`, `lib/services/spend-insights.ts`, spend categories in
+  `lib/services/libraries.ts`.
+- Today: "Spent today" card (`components/spend/`) with Add, tap a row to edit (amount, category, note, 24-hour time)
+  or delete with Undo; quick-add "Spend" opens its sheet in place (no navigation, so instant and offline-safe; the
+  `/?log=spend` deep link opens it too) with the amount focused on the decimal keypad.
+  Logging goes through the offline queue (`spend.add`); edits and deletes are online only like other edits.
+- Day view "Spent" section; History search hits labelled "Spend"; Settings → Spend categories (the task categories
+  editor with a `kind`).
+- Insights: a "Spending" section (by category, daily spend, monthly total) loaded with the same dynamic import as
+  the other charts. `get_insights` and `get_spend_insights` run in parallel: three round trips in total.
+- Agents: `log_spend`, `list_spends`; `get_day` returns `spends` and `spendTotalPaise`; `get_insights` adds
+  `spending`; `export_data` includes `spend_categories` and `spends`; `spends` joins the audit tables.
+- Tests: unit `tests/unit/spend.test.ts`; RLS `tests/rls/spending.test.ts` (defaults, anon and other user isolation,
+  amount check, insights totals, search) and a spends row in the all-tables fixture; Playwright
+  `tests/e2e/spending.spec.ts` and one `log_spend` call with undo in `tests/e2e/agent-access.spec.ts`.
+
+#### Assumptions
+
+- Amounts are stored as integer paise (`amount_paise bigint`, ₹1 = 100 paise), so sums are exact; one spend is
+  between ₹0.01 and ₹1 crore. Agents send and receive rupees (`amount: 249.5`); `get_day`, `get_insights` and
+  exports carry paise, named as such.
+- "≤ 3 taps": the sheet preselects the category of the most recent spend (the first category when there is none),
+  so + → Spend → type amount → Save is three taps; picking another category is one more. The card's Add button gives
+  the same flow from Today without the quick-add sheet.
+- Spend categories are a separate table from task categories (different defaults and meaning). Deleting one keeps
+  its spends; they show as "No category".
+- A back-filled spend (agent `date` without `time`) gets 12:00 on that day; editing keeps a spend on its day and
+  only changes the time.
+- "Monthly total" is per calendar month for the part of the month inside the selected range. The Spending section
+  shows on Insights even below the three-logged-days threshold of the other charts.
+- After logging, the toast's Undo soft-deletes the new spend (same 5 seconds as delete).
+
 ## Phase 3 — Full v1 (in progress)
 
 ### Plan fixes (owner review: FR-PLAN-1/3/5, FR-GYM-5, FR-ANL-1)

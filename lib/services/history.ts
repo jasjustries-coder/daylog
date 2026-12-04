@@ -11,6 +11,7 @@ import { listTagsFor, type Tag } from "./tags";
 import { listTrackerValues, type TrackerWithValue } from "./trackers";
 import { getDayMetrics, saveDayMetrics, type DayMetrics } from "./metrics";
 import { listPhotos, signPhotos, type SignedPhoto } from "./photos";
+import { listSpendsForDay, type SpendRow } from "./spends";
 import { getProfile } from "./profile";
 import { dbFail, fail, fromZodError, ok, ServiceError, type Result } from "./result";
 
@@ -100,6 +101,9 @@ export type DayDetail = {
   metrics: DayMetrics | null;
   habits: HabitCheck[];
   trackers: TrackerWithValue[];
+  /** Spends (FR-SPEND-3), amounts in paise (₹ × 100). */
+  spends: SpendRow[];
+  spendTotalPaise: number;
   tags: Tag[];
   notes: { id: string; body: string; createdAt: string }[];
 };
@@ -122,7 +126,7 @@ export async function getDayDetail(ctx: ServiceContext, date: string): Promise<D
   const day = await getDay(ctx, date);
   if (!day) return { kind: "empty", date, today, isToday: kind === "today" };
 
-  const [summary, tasks, categories, workouts, meals, metrics, habits, notes, entries, trackers, dayTags] =
+  const [summary, tasks, categories, workouts, meals, metrics, habits, notes, entries, trackers, dayTags, spends] =
     await Promise.all([
       getDailySummary(ctx, day.id),
       ctx.db
@@ -173,6 +177,7 @@ export async function getDayDetail(ctx: ServiceContext, date: string): Promise<D
         .is("deleted_at", null),
       listTrackerValues(ctx, day.id),
       listTagsFor(ctx, "day", [day.id]),
+      listSpendsForDay(ctx, day.id, profile.timezone),
     ]);
   for (const r of [tasks, categories, workouts, meals, notes, entries]) {
     if (r.error) throw new ServiceError("Could not load the day", r.error.code);
@@ -274,6 +279,8 @@ export async function getDayDetail(ctx: ServiceContext, date: string): Promise<D
     metrics,
     habits,
     trackers,
+    spends,
+    spendTotalPaise: spends.reduce((t, s) => t + s.amountPaise, 0),
     tags: dayTags[day.id] ?? [],
     notes: (notes.data ?? []).map((n) => ({ id: n.id, body: n.body_md, createdAt: n.created_at })),
   };

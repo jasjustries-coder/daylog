@@ -9,6 +9,7 @@ import {
   Dumbbell,
   Gauge,
   Hash,
+  IndianRupee,
   KeyRound,
   LogOut,
   Repeat,
@@ -31,6 +32,12 @@ const LINKS: { href: string; label: string; description: string; icon: LucideIco
     icon: User,
   },
   { href: "/settings/categories", label: "Categories", description: "Task categories and colours", icon: Tag },
+  {
+    href: "/settings/spend-categories",
+    label: "Spend categories",
+    description: "Groups for what you spend, with colours",
+    icon: IndianRupee,
+  },
   {
     href: "/settings/exercises",
     label: "Exercises",

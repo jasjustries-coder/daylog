@@ -46,7 +46,7 @@ function subscribePointer(onChange: () => void) {
 }
 
 /** Touch screens open tooltips on tap; mouse users get hover. */
-function useTooltipTrigger(): "click" | "hover" {
+export function useTooltipTrigger(): "click" | "hover" {
   const coarse = useSyncExternalStore(
     subscribePointer,
     () => window.matchMedia("(pointer: coarse)").matches,
@@ -55,7 +55,7 @@ function useTooltipTrigger(): "click" | "hover" {
   return coarse ? "click" : "hover";
 }
 
-function ChartCard({
+export function ChartCard({
   title,
   summary,
   empty,
@@ -91,7 +91,7 @@ function ChartCard({
   );
 }
 
-const dateAxis = {
+export const dateAxis = {
   dataKey: "date",
   tickLine: false,
   axisLine: false,
@@ -103,7 +103,7 @@ const dateAxis = {
 
 const weekAxis = { ...dateAxis, dataKey: "week", minTickGap: 20 };
 
-const chartClass = "aspect-auto h-52 w-full";
+export const chartClass = "aspect-auto h-52 w-full";
 
 const MUSCLE_SHADES = [
   "var(--primary)",

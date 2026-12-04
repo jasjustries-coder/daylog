@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 import { daysBetween, MAX_RANGE_DAYS } from "@/lib/insights";
 import { getInsights } from "@/lib/services/insights";
+import { getSpendInsights } from "@/lib/services/spend-insights";
 import { ok } from "@/lib/services/result";
 import { defineTool } from "../registry";
 import { dateField } from "./shared";
@@ -18,7 +19,8 @@ export const getInsightsTool = defineTool({
     "muscle group (sets × reps × kg), personal records (heaviest kg and Epley 1RM in kg), most-skipped tasks and " +
     'skip reasons, and "what works": average score and mood on days with vs without a factor (gym, sleep ≥ 7 h, ' +
     "planned the night before, protein target hit, tags, yes/no trackers) with day counts. Correlation, not cause; " +
-    "`whatWorks` keeps factors with ≥ 5 days on each side, `allFactors` has them all.",
+    "`whatWorks` keeps factors with ≥ 5 days on each side, `allFactors` has them all. `spending` has money spent in " +
+    "paise (₹ × 100): total, per category, per day and per calendar month inside the range.",
   scope: "read",
   input: z
     .object({
@@ -31,5 +33,8 @@ export const getInsightsTool = defineTool({
       path: ["from"],
     }),
   example: { from: "2026-11-01", to: "2026-11-30" },
-  handler: async (ctx, input) => ok({ insights: await getInsights(ctx, input) }),
+  handler: async (ctx, input) => {
+    const [insights, spending] = await Promise.all([getInsights(ctx, input), getSpendInsights(ctx, input)]);
+    return ok({ insights, spending });
+  },
 });

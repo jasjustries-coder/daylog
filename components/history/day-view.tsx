@@ -6,6 +6,7 @@ import {
   CircleSlash,
   Clock,
   Dumbbell,
+  IndianRupee,
   ListTodo,
   NotebookPen,
   Utensils,
@@ -20,6 +21,7 @@ import { Section } from "@/components/today/section";
 import { Badge } from "@/components/ui/badge";
 import { formatHabitProgress } from "@/lib/habits";
 import { formatDuration, formatMinutes } from "@/lib/history";
+import { formatRupees } from "@/lib/spend";
 import { formatTrackerValue } from "@/lib/trackers";
 import type { DayDetail, DayMeal, DayTask, DayWorkout } from "@/lib/services/history";
 import { cn } from "@/lib/utils";
@@ -49,6 +51,7 @@ export function DayViewSections({ detail }: { detail: DayDetail }) {
             isToday={detail.isToday}
           />
         </Section>
+        <SpendSection detail={detail} />
       </div>
       <div className="flex flex-col gap-4 sm:col-span-2 lg:col-span-1">
         <Section title="Body" id="day-metrics">
@@ -380,6 +383,50 @@ function MealsSection({ meals }: { meals: DayMeal[] }) {
             <MealCard key={m.id} meal={m} />
           ))}
         </div>
+      )}
+    </Section>
+  );
+}
+
+function SpendSection({ detail }: { detail: DayDetail }) {
+  const { spends } = detail;
+  return (
+    <Section
+      title="Spent"
+      id="day-spend"
+      action={
+        spends.length > 0 ? (
+          <span className="text-sm font-medium tabular-nums">{formatRupees(detail.spendTotalPaise)}</span>
+        ) : undefined
+      }
+    >
+      {spends.length === 0 ? (
+        <EmptyState
+          icon={IndianRupee}
+          title="No spends"
+          description="Nothing was spent on this day."
+          className="py-3"
+        />
+      ) : (
+        <ul className="flex flex-col gap-2" aria-label="Spends">
+          {spends.map((s) => (
+            <li key={s.id} className="flex min-h-9 items-center gap-3">
+              <span
+                className="size-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: s.category?.color ?? "#64748b" }}
+                aria-hidden
+              />
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-sm font-medium">{s.category?.name ?? "No category"}</span>
+                {s.note && <span className="truncate text-xs text-muted-foreground">{s.note}</span>}
+              </span>
+              <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{s.time}</span>
+              <span className="shrink-0 text-right text-sm font-medium tabular-nums">
+                {formatRupees(s.amountPaise)}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
     </Section>
   );

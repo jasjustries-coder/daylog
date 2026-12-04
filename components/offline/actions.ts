@@ -9,7 +9,9 @@ import * as plan from "@/app/(app)/plan/actions";
 import * as settings from "@/app/(app)/settings/actions";
 import * as agent from "@/app/(app)/settings/agent-actions";
 import * as recurring from "@/app/(app)/settings/recurring/actions";
+import * as spend from "@/app/(app)/spend/actions";
 import * as workout from "@/app/(app)/workout/actions";
+import { formatRupees } from "@/lib/spend";
 import { onlineOnly, queueable } from "./queue";
 
 /**
@@ -94,6 +96,14 @@ export const createMealAction = queueable(
   (meta, input: unknown = {}) => meal.createMealAction(input, meta),
   () => "New meal",
 );
+export const logSpendAction = queueable(
+  "spend.add",
+  (meta, input: unknown) => spend.logSpendAction(input, meta),
+  ([input]) => {
+    const paise = (input as { amount_paise?: unknown } | null)?.amount_paise;
+    return typeof paise === "number" ? `Spend ${formatRupees(paise)}` : "Spend";
+  },
+);
 export const addItemAction = queueable(
   "item.add",
   (meta, mealId: string, input: unknown) => meal.addItemAction(mealId, input, meta),
@@ -176,11 +186,19 @@ export const removePlannedMealItem = onlineOnly(plan.removePlannedMealItem);
 export const restorePlannedMealItem = onlineOnly(plan.restorePlannedMealItem);
 export const rescheduleTask = onlineOnly(plan.rescheduleTask);
 
+export const updateSpendAction = onlineOnly(spend.updateSpendAction);
+export const deleteSpendAction = onlineOnly(spend.deleteSpendAction);
+export const restoreSpendAction = onlineOnly(spend.restoreSpendAction);
+
 export const saveProfile = onlineOnly(settings.saveProfile);
 export const createCategory = onlineOnly(settings.createCategory);
 export const updateCategory = onlineOnly(settings.updateCategory);
 export const deleteCategory = onlineOnly(settings.deleteCategory);
 export const restoreCategory = onlineOnly(settings.restoreCategory);
+export const createSpendCategory = onlineOnly(settings.createSpendCategory);
+export const updateSpendCategory = onlineOnly(settings.updateSpendCategory);
+export const deleteSpendCategory = onlineOnly(settings.deleteSpendCategory);
+export const restoreSpendCategory = onlineOnly(settings.restoreSpendCategory);
 export const createExercise = onlineOnly(settings.createExercise);
 export const updateExercise = onlineOnly(settings.updateExercise);
 export const deleteExercise = onlineOnly(settings.deleteExercise);

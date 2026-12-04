@@ -4,20 +4,52 @@ import { useState } from "react";
 import { Tag } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { Button } from "@/components/ui/button";
-import { createCategory, deleteCategory, restoreCategory, updateCategory } from "@/components/offline/actions";
+import {
+  createCategory,
+  createSpendCategory,
+  deleteCategory,
+  deleteSpendCategory,
+  restoreCategory,
+  restoreSpendCategory,
+  updateCategory,
+  updateSpendCategory,
+} from "@/components/offline/actions";
 import { CATEGORY_COLORS, categorySchema } from "@/lib/schemas/settings";
 import type { Category } from "@/lib/services/libraries";
 import { cn } from "@/lib/utils";
 import { Field, TextInput } from "./field";
 import { LibraryEditor, useFormSubmit, type FormRenderProps } from "./library-editor";
 
-export function CategoriesEditor({ items }: { items: Category[] }) {
+const KINDS = {
+  task: {
+    actions: { create: createCategory, update: updateCategory, remove: deleteCategory, restore: restoreCategory },
+    empty: "Categories group tasks, like Work or Health.",
+  },
+  spend: {
+    actions: {
+      create: createSpendCategory,
+      update: updateSpendCategory,
+      remove: deleteSpendCategory,
+      restore: restoreSpendCategory,
+    },
+    empty: "Spend categories group what you spend, like Food or Travel.",
+  },
+} as const;
+
+/** Task categories (FR-SET-2) or spend categories (FR-SPEND-2): a name and a colour dot each. */
+export function CategoriesEditor({
+  items,
+  kind = "task",
+}: {
+  items: Pick<Category, "id" | "name" | "color" | "sort_order">[];
+  kind?: keyof typeof KINDS;
+}) {
   const nextOrder = items.reduce((max, c) => Math.max(max, c.sort_order), 0) + 1;
   return (
     <LibraryEditor
       items={items}
       noun="Category"
-      actions={{ create: createCategory, update: updateCategory, remove: deleteCategory, restore: restoreCategory }}
+      actions={KINDS[kind].actions}
       renderItem={(c) => (
         <span className="flex min-w-0 items-center gap-3">
           <span
@@ -29,12 +61,14 @@ export function CategoriesEditor({ items }: { items: Category[] }) {
         </span>
       )}
       renderForm={(props) => <CategoryForm {...props} nextOrder={nextOrder} />}
-      empty={<EmptyState icon={Tag} title="No categories" description="Categories group tasks, like Work or Health." />}
+      empty={<EmptyState icon={Tag} title="No categories" description={KINDS[kind].empty} />}
     />
   );
 }
 
-function CategoryForm({ item, save, onSaved, nextOrder }: FormRenderProps<Category> & { nextOrder: number }) {
+type CategoryItem = Pick<Category, "id" | "name" | "color" | "sort_order">;
+
+function CategoryForm({ item, save, onSaved, nextOrder }: FormRenderProps<CategoryItem> & { nextOrder: number }) {
   const [name, setName] = useState(item?.name ?? "");
   const [color, setColor] = useState(item?.color ?? CATEGORY_COLORS[0]!);
   const { errors, setErrors, pending, submit } = useFormSubmit(save, onSaved);

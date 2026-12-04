@@ -21,9 +21,9 @@ export const searchTool = defineTool({
   title: "Search history",
   description:
     "Full-text search across task titles, notes, reflections, what worked / didn't verdicts, meal notes and meal " +
-    "item names. All words must match (quotes for a phrase, `or` between alternatives, `-word` to exclude). Optional " +
+    "item names and spend notes. All words must match (quotes for a phrase, `or` between alternatives, `-word` to exclude). Optional " +
     "filters narrow the days: date range (YYYY-MM-DD, owner's time zone), a tag, gym yes/no, mood 1–5. Returns hits " +
-    "newest date first, each with date (YYYY-MM-DD), kind (task, reflection, note, meal, meal_item), the entity id, " +
+    "newest date first, each with date (YYYY-MM-DD), kind (task, reflection, note, meal, meal_item, spend), the entity id, " +
     "the meal id for meal hits, and a snippet with matches in **bold**.",
   scope: "read",
   input: z
