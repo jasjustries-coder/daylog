@@ -43,5 +43,9 @@ export function appEnv(): Record<string, string> {
     SUPABASE_PROJECT_REF: "local",
     SUPABASE_DB_URL: "",
     OFF_BASE_URL: OFF_FIXTURE_URL,
+    // Gemini stand-in on the same fixture server (FR-FOOD-8); a fake key, and no daily cap across many runs.
+    GEMINI_API_KEY: "e2e-gemini-key",
+    GEMINI_BASE_URL: OFF_FIXTURE_URL,
+    GEMINI_DAILY_LIMIT: "100000",
   };
 }

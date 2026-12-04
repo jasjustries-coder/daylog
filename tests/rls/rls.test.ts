@@ -106,6 +106,29 @@ describe("row level security", () => {
     expect(fromOther.data).toEqual([]);
   });
 
+  it("photo suggestion budget: owner counts their own calls only (FR-FOOD-8)", async () => {
+    const args = { p_user_id: owner.id, p_day: "2026-12-04", p_limit: 2 };
+    const first = await owner.client.rpc("photo_ai_hit", args);
+    expect(first.error).toBeNull();
+    expect(first.data?.[0]).toEqual({ allowed: true, used: 1 });
+    await owner.client.rpc("photo_ai_hit", args);
+    const third = await owner.client.rpc("photo_ai_hit", args);
+    expect(third.data?.[0]).toEqual({ allowed: false, used: 3 });
+    // A new day starts a new count and drops the old row.
+    const next = await owner.client.rpc("photo_ai_hit", { ...args, p_day: "2026-12-05" });
+    expect(next.data?.[0]).toEqual({ allowed: true, used: 1 });
+    const rows = await db.query("select day from private.photo_ai_usage where user_id = $1", [owner.id]);
+    expect(rows.rows).toHaveLength(1);
+
+    const fromOther = await other.client.rpc("photo_ai_hit", args);
+    expect(fromOther.error?.code).toBe("42501");
+    const fromAnon = await anon.rpc("photo_ai_hit", args);
+    expect(fromAnon.error).not.toBeNull();
+    expect((await owner.client.from("profiles").select("photo_ai_enabled").eq("id", owner.id)).data).toEqual([
+      { photo_ai_enabled: true },
+    ]);
+  });
+
   it("anon cannot call ensure_day or recompute_day_score", async () => {
     const ensure = await anon.rpc("ensure_day", { p_date: "2026-12-01" });
     expect(ensure.error).not.toBeNull();

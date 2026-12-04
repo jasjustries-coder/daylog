@@ -26,9 +26,46 @@ function send(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
+/** Canned Gemini answer: two confident items and one the model is unsure about (starts unticked). */
+const GEMINI_ITEMS = [
+  { name: "E2E phulka", portion: "2 pieces", kcal: 180, protein_g: 6, carbs_g: 34, fat_g: 2, confidence: 0.9 },
+  { name: "E2E moong dal", portion: "1 katori", kcal: 150, protein_g: 9, carbs_g: 20, fat_g: 4, confidence: 0.8 },
+  { name: "E2E mystery chutney", portion: "1 tbsp", kcal: 40, protein_g: 1, carbs_g: 5, fat_g: 2, confidence: 0.2 },
+];
+
+/**
+ * Google Gemini stand-in (GEMINI_BASE_URL points here): POST /v1beta/models/<model>:generateContent with the
+ * e2e key and an inline image answers the canned items as JSON text, the way the real API does.
+ */
+function gemini(req, res) {
+  let raw = "";
+  req.on("data", (chunk) => (raw += chunk));
+  req.on("end", () => {
+    if (req.headers["x-goog-api-key"] !== "e2e-gemini-key") return send(res, 403, { error: { code: 403 } });
+    let body;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return send(res, 400, { error: { code: 400 } });
+    }
+    const image = body?.contents?.[0]?.parts?.find((p) => p.inlineData)?.inlineData;
+    if (!image?.data || !/^image\/(webp|jpeg)$/.test(image.mimeType)) return send(res, 400, { error: { code: 400 } });
+    send(res, 200, {
+      candidates: [
+        {
+          content: { role: "model", parts: [{ text: JSON.stringify({ items: GEMINI_ITEMS }) }] },
+          finishReason: "STOP",
+        },
+      ],
+    });
+  });
+}
+
 createServer((req, res) => {
   const url = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);
   if (url.pathname === "/health") return send(res, 200, { status: "ok" });
+  if (req.method === "POST" && /^\/v1beta\/models\/[\w.-]+:generateContent$/.test(url.pathname))
+    return gemini(req, res);
   if (req.headers["user-agent"] !== "Daylog/1.0 (personal app)") return send(res, 400, { error: "user agent" });
 
   if (url.pathname === "/cgi/search.pl") {

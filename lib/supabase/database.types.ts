@@ -267,28 +267,28 @@ isOneToOne: false
                   ]
                 },"photos": {
                   Row: {
-                    "bytes": number | null,"created_at": string,"deleted_at": string | null,"entity_id": string,"entity_type": string,"height": number | null,"id": string,"storage_path": string,"taken_at": string | null,"thumb_path": string | null,"updated_at": string | null,"user_id": string,"width": number | null
+                    "bytes": number | null,"caption": string | null,"created_at": string,"deleted_at": string | null,"entity_id": string,"entity_type": string,"height": number | null,"id": string,"storage_path": string,"taken_at": string | null,"thumb_path": string | null,"updated_at": string | null,"user_id": string,"width": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "bytes"?: number | null,"created_at"?: string,"deleted_at"?: string | null,"entity_id": string,"entity_type": string,"height"?: number | null,"id"?: string,"storage_path": string,"taken_at"?: string | null,"thumb_path"?: string | null,"updated_at"?: string | null,"user_id"?: string,"width"?: number | null
+                    "bytes"?: number | null,"caption"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"entity_id": string,"entity_type": string,"height"?: number | null,"id"?: string,"storage_path": string,"taken_at"?: string | null,"thumb_path"?: string | null,"updated_at"?: string | null,"user_id"?: string,"width"?: number | null
                   }
                   Update: {
-                    "bytes"?: number | null,"created_at"?: string,"deleted_at"?: string | null,"entity_id"?: string,"entity_type"?: string,"height"?: number | null,"id"?: string,"storage_path"?: string,"taken_at"?: string | null,"thumb_path"?: string | null,"updated_at"?: string | null,"user_id"?: string,"width"?: number | null
+                    "bytes"?: number | null,"caption"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"entity_id"?: string,"entity_type"?: string,"height"?: number | null,"id"?: string,"storage_path"?: string,"taken_at"?: string | null,"thumb_path"?: string | null,"updated_at"?: string | null,"user_id"?: string,"width"?: number | null
                   }
                   Relationships: [
                     
                   ]
                 },"profiles": {
                   Row: {
-                    "created_at": string,"day_start_hour": number,"deleted_at": string | null,"display_name": string | null,"height_cm": number | null,"id": string,"kcal_target": number | null,"protein_target_g": number | null,"role": string,"score_weights": NonNullable<Json>,"timezone": string,"updated_at": string | null,"water_target_ml": number | null,"weight_kg": number | null
+                    "created_at": string,"day_start_hour": number,"deleted_at": string | null,"display_name": string | null,"height_cm": number | null,"id": string,"kcal_target": number | null,"photo_ai_enabled": boolean,"protein_target_g": number | null,"role": string,"score_weights": NonNullable<Json>,"timezone": string,"updated_at": string | null,"water_target_ml": number | null,"weight_kg": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"day_start_hour"?: number,"deleted_at"?: string | null,"display_name"?: string | null,"height_cm"?: number | null,"id": string,"kcal_target"?: number | null,"protein_target_g"?: number | null,"role"?: string,"score_weights"?: NonNullable<Json>,"timezone"?: string,"updated_at"?: string | null,"water_target_ml"?: number | null,"weight_kg"?: number | null
+                    "created_at"?: string,"day_start_hour"?: number,"deleted_at"?: string | null,"display_name"?: string | null,"height_cm"?: number | null,"id": string,"kcal_target"?: number | null,"photo_ai_enabled"?: boolean,"protein_target_g"?: number | null,"role"?: string,"score_weights"?: NonNullable<Json>,"timezone"?: string,"updated_at"?: string | null,"water_target_ml"?: number | null,"weight_kg"?: number | null
                   }
                   Update: {
-                    "created_at"?: string,"day_start_hour"?: number,"deleted_at"?: string | null,"display_name"?: string | null,"height_cm"?: number | null,"id"?: string,"kcal_target"?: number | null,"protein_target_g"?: number | null,"role"?: string,"score_weights"?: NonNullable<Json>,"timezone"?: string,"updated_at"?: string | null,"water_target_ml"?: number | null,"weight_kg"?: number | null
+                    "created_at"?: string,"day_start_hour"?: number,"deleted_at"?: string | null,"display_name"?: string | null,"height_cm"?: number | null,"id"?: string,"kcal_target"?: number | null,"photo_ai_enabled"?: boolean,"protein_target_g"?: number | null,"role"?: string,"score_weights"?: NonNullable<Json>,"timezone"?: string,"updated_at"?: string | null,"water_target_ml"?: number | null,"weight_kg"?: number | null
                   }
                   Relationships: [
                     
@@ -310,6 +310,52 @@ isOneToOne: false
       columns: ["category_id"]
 isOneToOne: false
       referencedRelation: "categories"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"spend_categories": {
+                  Row: {
+                    "color": string | null,"created_at": string,"deleted_at": string | null,"id": string,"name": string,"sort_order": number,"updated_at": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "color"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"id"?: string,"name": string,"sort_order"?: number,"updated_at"?: string | null,"user_id"?: string
+                  }
+                  Update: {
+                    "color"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"id"?: string,"name"?: string,"sort_order"?: number,"updated_at"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"spends": {
+                  Row: {
+                    "amount_paise": number,"category_id": string | null,"created_at": string,"day_id": string,"deleted_at": string | null,"id": string,"note": string | null,"spent_at": string,"updated_at": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_paise": number,"category_id"?: string | null,"created_at"?: string,"day_id": string,"deleted_at"?: string | null,"id"?: string,"note"?: string | null,"spent_at"?: string,"updated_at"?: string | null,"user_id"?: string
+                  }
+                  Update: {
+                    "amount_paise"?: number,"category_id"?: string | null,"created_at"?: string,"day_id"?: string,"deleted_at"?: string | null,"id"?: string,"note"?: string | null,"spent_at"?: string,"updated_at"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "spends_category_id_fkey"
+      columns: ["category_id"]
+isOneToOne: false
+      referencedRelation: "spend_categories"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "spends_day_id_fkey"
+      columns: ["day_id"]
+isOneToOne: false
+      referencedRelation: "daily_summary"
+      referencedColumns: ["day_id"]
+    },{
+      foreignKeyName: "spends_day_id_fkey"
+      columns: ["day_id"]
+isOneToOne: false
+      referencedRelation: "days"
       referencedColumns: ["id"]
     }
                   ]
@@ -646,12 +692,20 @@ isOneToOne: false
 "get_insights":
 { Args: { "p_from": string,"p_to": string,"p_user_id": string }; Returns: Json
                            },
+"get_spend_insights":
+{ Args: { "p_from": string,"p_to": string,"p_user_id": string }; Returns: Json
+                           },
 "health_check":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
 "history_filter_days":
 { Args: { "p_from"?: string,"p_gym"?: boolean,"p_mood_max"?: number,"p_mood_min"?: number,"p_tag"?: string,"p_to"?: string,"p_user_id": string }; Returns: {
               "date": string,"day_id": string,"mood": number,"score": number
+            }[]
+                           },
+"photo_ai_hit":
+{ Args: { "p_day": string,"p_limit"?: number,"p_user_id": string }; Returns: {
+              "allowed": boolean,"used": number
             }[]
                            },
 "recompute_day_score":

@@ -2,6 +2,7 @@
 
 import * as daily from "@/app/(app)/_actions/daily";
 import * as journal from "@/app/(app)/_actions/journal";
+import * as photoActions from "@/app/(app)/_actions/photos";
 import * as history from "@/app/(app)/history/actions";
 import * as meal from "@/app/(app)/meal/actions";
 import * as plan from "@/app/(app)/plan/actions";
@@ -159,6 +160,11 @@ export const saveComboAction = onlineOnly(meal.saveComboAction);
 export const deletePhotoAction = onlineOnly(meal.deletePhotoAction);
 export const restorePhotoAction = onlineOnly(meal.restorePhotoAction);
 export const purgePhotoAction = onlineOnly(meal.purgePhotoAction);
+export const setPhotoCaptionAction = onlineOnly(photoActions.setPhotoCaptionAction);
+export const suggestMealItemsAction = onlineOnly(photoActions.suggestMealItemsAction);
+export const addSuggestedItemsAction = onlineOnly(photoActions.addSuggestedItemsAction);
+export const setPhotoAiEnabledAction = onlineOnly(photoActions.setPhotoAiEnabledAction);
+export const todayPhotoTargetAction = onlineOnly(photoActions.todayPhotoTargetAction);
 export const addOffFoodAction = onlineOnly(meal.addOffFoodAction);
 export const saveOffFoodAction = onlineOnly(meal.saveOffFoodAction);
 export const searchFoodsAction = meal.searchFoodsAction;

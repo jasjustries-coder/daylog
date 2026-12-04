@@ -8,6 +8,7 @@ import { addWaterTodayAction } from "@/components/offline/actions";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { MealCameraLabel } from "@/components/food/meal-capture";
+import { DayPhotoCameraLabel } from "@/components/photos/day-photo-capture";
 import { cn } from "@/lib/utils";
 import { WATER_STEP_ML } from "@/lib/water";
 import { QUICK_ADD_ACTIONS } from "./actions";
@@ -84,6 +85,10 @@ export function QuickAddSheet() {
                     <MealCameraLabel data-quick-add={id} className={ROW} onPicked={() => setOpen(false)}>
                       {content}
                     </MealCameraLabel>
+                  ) : id === "photo" && ready ? (
+                    <DayPhotoCameraLabel data-quick-add={id} className={ROW} onPicked={() => setOpen(false)}>
+                      {content}
+                    </DayPhotoCameraLabel>
                   ) : id === "water" && ready ? (
                     <button
                       type="button"

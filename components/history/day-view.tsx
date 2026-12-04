@@ -11,6 +11,7 @@ import {
   Utensils,
 } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
+import { DayPhotos } from "@/components/photos/day-photos";
 import { PlanVsActualSummary } from "@/components/plan/plan-vs-actual";
 import { Markdown } from "@/components/markdown";
 import { TagList } from "@/components/tags/tag-input";
@@ -39,6 +40,15 @@ export function DayViewSections({ detail }: { detail: DayDetail }) {
           timezone={detail.timezone}
         />
         <MealsSection meals={detail.meals} />
+        <Section title="Day photos" id="day-photos">
+          <DayPhotos
+            dayId={detail.day.id}
+            userId={detail.day.user_id}
+            date={detail.date}
+            photos={detail.dayPhotos}
+            isToday={detail.isToday}
+          />
+        </Section>
       </div>
       <div className="flex flex-col gap-4 sm:col-span-2 lg:col-span-1">
         <Section title="Body" id="day-metrics">

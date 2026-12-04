@@ -1,5 +1,46 @@
 # Changelog
 
+## Phase 3.5 — Extras
+
+### Slice P: photo of the day and meal photo suggestions (FR-GYM-9, FR-FOOD-8)
+
+- Photo of the day: Today has a "Day photo" card (add one or more photos, camera first) and the quick-add sheet a
+  "Photo of the day" row that opens the rear camera straight away. Same pipeline as meal photos (`lib/photos/`:
+  on-device WebP ≤ 1600 px + thumbnail, EXIF dropped, IndexedDB queue with retry and offline), stored as
+  `photos.entity_type = 'day'`. Tap a photo for full size, an optional caption (≤ 300 characters) and Delete; the
+  ✕ on a tile deletes with a 5-second Undo, then the server removes both files (as for meals). The Day view has a
+  "Day photos" section with the same controls.
+- Gallery: `/history/photos` is now "Photos" with an All / Meals / Day photos filter (`?kind=`), kept across month
+  navigation. Day photos show their caption and open the Day view; meal photos open the meal as before.
+- Meal photo suggestions (FR-FOOD-8, Google Gemini free tier): after a camera-first meal, the meal screen asks
+  for suggestions as soon as the photo has uploaded; "Suggest items from photo" asks again for the latest photo.
+  The server downloads the stored photo and calls `models/{GEMINI_MODEL}:generateContent` (default
+  `gemini-3.5-flash-lite`, the stable free-tier Flash-Lite at https://ai.google.dev/gemini-api/docs/models) with a
+  prompt tuned for Indian home food and a JSON answer; Zod validates each item (name, portion, kcal, protein,
+  carbs, fat, confidence). Names that match My Foods use the My Foods values (badge "My Foods"). The review list
+  lets the owner edit name, kcal and protein or untick rows (unsure items start unticked); "Add N items" saves
+  them as meal items, Dismiss saves nothing. No key, switched off, the daily budget used (50 calls, Postgres
+  `private.photo_ai_usage` via `photo_ai_hit`), Google's 429, a 10-second timeout or an unreadable photo → one
+  friendly line and the usual manual buttons. Settings → Profile has the on/off switch and the "photos are sent to
+  Google" note. No CSP change (server-side call).
+- Agent tool `suggest_meal_items(photo_id)` (read scope), same service. Owner setup: `docs/SETUP-GEMINI.md`.
+- Migration `20261205000002_photos_ai.sql`: `photos.caption`, `profiles.photo_ai_enabled` (default true),
+  `private.photo_ai_usage` and `public.photo_ai_hit(user, day, limit)`.
+- Tests: unit `tests/unit/photo-ai.test.ts` (request shape, response parsing and Zod, My Foods matching, budget
+  window and limit); RLS (budget counted per user, other users and anon refused); Playwright
+  `photo-extras.spec.ts` (quick-add day photo with caption, Day view, gallery filter, delete with Undo and file
+  removal; suggestions review → edit → untick → add, Dismiss saves nothing) against a Gemini stand-in on the
+  existing fixture server (`GEMINI_BASE_URL`).
+
+#### Assumptions
+
+- The daily budget follows the Pacific calendar, since that is when Gemini's free-tier daily quota resets; the
+  limit is per user and counts every call, including failed ones.
+- A suggestion's portion goes into the item name ("Dal (1 katori)") with quantity 1, since meal items have no
+  portion field; matched My Foods items are added as a ×1 copy unless their values were edited.
+- Suggestions use the latest photo of the meal. Captions are for day photos only (meal photos keep the meal note).
+- A quick-add day photo taken offline goes to the last day Today showed on that device.
+
 ## Phase 3 — Full v1 (in progress)
 
 ### Plan fixes (owner review: FR-PLAN-1/3/5, FR-GYM-5, FR-ANL-1)

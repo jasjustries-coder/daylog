@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getUserContext } from "@/lib/services/context";
 import { foods } from "@/lib/services/libraries";
 import { getMealDetail } from "@/lib/services/meals";
+import { getPhotoAiStatus } from "@/lib/services/photo-ai";
 
 export const metadata: Metadata = { title: "Meal" };
 
@@ -21,7 +22,11 @@ export default function MealPage({ params }: { params: Promise<{ id: string }> }
 async function Meal({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const ctx = await getUserContext();
-  const [detail, library] = await Promise.all([getMealDetail(ctx, id), foods.list(ctx)]);
+  const [detail, library, photoAi] = await Promise.all([
+    getMealDetail(ctx, id),
+    foods.list(ctx),
+    getPhotoAiStatus(ctx),
+  ]);
   if (!detail) notFound();
   return (
     <MealEditor
@@ -32,6 +37,7 @@ async function Meal({ params }: { params: Promise<{ id: string }> }) {
       items={detail.items}
       photos={detail.photos}
       foods={library}
+      photoAi={photoAi.configured && photoAi.enabled}
     />
   );
 }

@@ -55,7 +55,8 @@ Responses are `{"ok": true, "data": …, "audit_id": …}` or `{"ok": false, "er
 
 ## Tools
 
-Read: `get_day`, `list_days`, `search`, `search_foods`, `get_insights`, `list_trackers`, `export_data`. Write (needs a read & write
+Read: `get_day`, `list_days`, `search`, `search_foods`, `get_insights`, `list_trackers`, `suggest_meal_items`,
+`export_data`. Write (needs a read & write
 token): `plan_day`, `add_task`, `update_task`, `delete_task`, `start_timer`, `stop_timer`, `log_time_entry`,
 `log_workout`, `update_workout`, `log_meal`, `update_meal`, `save_food`, `log_metrics`, `set_tracker_value`,
 `write_reflection`, `add_note`, `get_photo_upload_url`.
@@ -66,6 +67,9 @@ token): `plan_day`, `add_task`, `update_task`, `delete_task`, `start_timer`, `st
   gives kcal and protein/carbs/fat in grams with a `basis`: `serving` (one serving, see `serving_desc`) or `100g`
   (per 100 g). My Foods results carry `food_id` for `log_meal`; Open Food Facts results can be logged as free
   values (totals for the amount eaten) or kept with `save_food` plus their `barcode` (a saved barcode is reused).
+- `suggest_meal_items`: estimated items for an uploaded meal photo (`photo_id`), from Google Gemini's free tier
+  (see `docs/SETUP-GEMINI.md`). Nothing is saved; log the items you keep with `log_meal` / `update_meal`. Fails
+  with a short reason when switched off, not set up, over the 50-calls-a-day budget or timed out.
 - `get_insights`: the Insights numbers for a date range (at most 731 days), including "what works" factors.
 - `list_trackers` / `set_tracker_value`: custom trackers by name or id; the value type follows the tracker (number,
   true/false, 1–5, text, minutes); `null` clears it.
