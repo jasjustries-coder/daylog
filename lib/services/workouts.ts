@@ -145,7 +145,8 @@ export async function setGymStatus(
 /**
  * Starts a workout now on today's day (or on an earlier `date`, for back-filling from the API); marks the day
  * "went" when no gym status was set yet. With a `template_id` (FR-GYM-5) the workout screen pre-fills that
- * template's exercises.
+ * template's exercises; when that template's workout is already in progress on the day (e.g. a started plan,
+ * or a second tap), it is returned instead of starting a duplicate.
  */
 export async function startWorkout(
   ctx: ServiceContext,
@@ -173,6 +174,22 @@ export async function startWorkout(
     day = resolved.data;
   } else {
     day = (await getOrCreateToday(ctx)).day;
+  }
+  if (template_id) {
+    const { data: running, error: runningError } = await ctx.db
+      .from("workouts")
+      .select("id")
+      .eq("user_id", ctx.userId)
+      .eq("day_id", day.id)
+      .eq("template_id", template_id)
+      .eq("is_planned", false)
+      .is("ended_at", null)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (runningError) return dbFail(runningError, "Could not start the workout.");
+    if (running) return ok({ id: running.id });
   }
   const { data, error } = await ctx.db
     .from("workouts")

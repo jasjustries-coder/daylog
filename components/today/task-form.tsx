@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Clock3 } from "lucide-react";
 import { toast } from "sonner";
 import { Field, NativeSelect, NumberInput, TextInput, toNumberOrNull } from "@/components/settings/field";
 import { Button } from "@/components/ui/button";
@@ -8,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { taskSchema } from "@/lib/schemas/daily";
 import type { Result } from "@/lib/services/result";
 import { dbTimeToHm, normalizeHm } from "@/lib/time";
+import { impliedEnd, type SlotDefaults } from "@/lib/timeline";
 import { cn } from "@/lib/utils";
 
 export type CategoryOption = { id: string; name: string; color: string | null };
@@ -23,11 +25,14 @@ type TaskValues = {
 
 /**
  * Task fields (FR-PLAN-1): title, category, priority P1–P3, optional 24-hour start/end and estimated minutes.
- * Used for Today's unplanned tasks, tomorrow's plan and task edits.
+ * Used for Today's unplanned tasks, tomorrow's plan and task edits. A new task can start with real default
+ * times (`defaults`, e.g. the next free slot); "No time" clears them for an untimed task. Until the end is
+ * typed, it follows the start plus the estimate.
  */
 export function TaskForm({
   categories,
   initial,
+  defaults = null,
   submitLabel,
   idPrefix,
   showUnplanned = false,
@@ -36,6 +41,8 @@ export function TaskForm({
 }: {
   categories: CategoryOption[];
   initial?: TaskValues | null;
+  /** Start, end and estimate a new task starts with; ignored when editing. */
+  defaults?: SlotDefaults | null;
   submitLabel: string;
   idPrefix: string;
   showUnplanned?: boolean;
@@ -46,9 +53,37 @@ export function TaskForm({
   const [title, setTitle] = useState(initial?.title ?? "");
   const [categoryId, setCategoryId] = useState(initial?.category_id ?? "");
   const [priority, setPriority] = useState(initial?.priority ?? 2);
-  const [start, setStart] = useState(dbTimeToHm(initial?.planned_start) ?? "");
-  const [end, setEnd] = useState(dbTimeToHm(initial?.planned_end) ?? "");
-  const [est, setEst] = useState(initial?.est_minutes ? String(initial.est_minutes) : "");
+  const fresh = initial ? null : defaults;
+  const [start, setStart] = useState(dbTimeToHm(initial?.planned_start) ?? fresh?.start ?? "");
+  const [end, setEnd] = useState(dbTimeToHm(initial?.planned_end) ?? fresh?.end ?? "");
+  const [est, setEst] = useState(initial?.est_minutes ? String(initial.est_minutes) : fresh ? String(fresh.est) : "");
+  // The end follows start + estimate until it is typed (or the task already had one).
+  const [endAuto, setEndAuto] = useState(!initial?.planned_end);
+  const hasTime = !!(start.trim() || end.trim() || est.trim());
+
+  function changeStart(value: string) {
+    setStart(value);
+    if (endAuto) setEnd(impliedEnd(value, toNumberOrNull(est)) ?? (value.trim() ? end : ""));
+  }
+
+  function changeEst(value: string) {
+    setEst(value);
+    if (endAuto && start.trim()) setEnd(impliedEnd(start, toNumberOrNull(value)) ?? end);
+  }
+
+  function setTimes(values: SlotDefaults | null) {
+    setStart(values?.start ?? "");
+    setEnd(values?.end ?? "");
+    setEst(values ? String(values.est) : "");
+    setEndAuto(true);
+    setErrors((prev) => {
+      const next = { ...prev };
+      delete next.planned_start;
+      delete next.planned_end;
+      delete next.est_minutes;
+      return next;
+    });
+  }
   const [unplanned, setUnplanned] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
@@ -144,15 +179,40 @@ export function TaskForm({
       </div>
       <div className="grid grid-cols-3 gap-3">
         <Field id={id("start")} label="Start" error={errors.planned_start}>
-          <NumberInput id={id("start")} value={start} onChange={(e) => setStart(e.target.value)} placeholder="09:00" />
+          <NumberInput
+            id={id("start")}
+            value={start}
+            onChange={(e) => changeStart(e.target.value)}
+            placeholder="--:--"
+          />
         </Field>
         <Field id={id("end")} label="End" error={errors.planned_end}>
-          <NumberInput id={id("end")} value={end} onChange={(e) => setEnd(e.target.value)} placeholder="10:30" />
+          <NumberInput
+            id={id("end")}
+            value={end}
+            onChange={(e) => {
+              setEnd(e.target.value);
+              setEndAuto(e.target.value.trim() === "");
+            }}
+            placeholder="--:--"
+          />
         </Field>
         <Field id={id("est")} label="Est. min" error={errors.est_minutes}>
-          <NumberInput id={id("est")} value={est} onChange={(e) => setEst(e.target.value)} placeholder="30" />
+          <NumberInput id={id("est")} value={est} onChange={(e) => changeEst(e.target.value)} placeholder="--" />
         </Field>
       </div>
+      {hasTime ? (
+        <Button type="button" variant="ghost" className="-mt-2 h-11 self-start px-2" onClick={() => setTimes(null)}>
+          <Clock3 aria-hidden /> No time
+        </Button>
+      ) : defaults && !initial ? (
+        <div className="-mt-2 flex min-h-11 flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+          <span>No time set.</span>
+          <Button type="button" variant="ghost" className="h-11 px-2" onClick={() => setTimes(defaults)}>
+            Use {defaults.start}–{defaults.end}
+          </Button>
+        </div>
+      ) : null}
       {showUnplanned && (
         <label htmlFor={id("unplanned")} className="flex min-h-11 items-center justify-between gap-3">
           <span className="flex flex-col">

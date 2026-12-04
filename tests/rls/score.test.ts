@@ -64,7 +64,7 @@ afterAll(async () => {
 
 describe("ensure_day", () => {
   it("is idempotent and inserts recurring tasks only on first creation for matching weekdays", async () => {
-    // 2027-01-04 is a Monday (dow 1).
+    // 2021-01-04 is a Monday (dow 1).
     await db.query(
       `insert into public.recurring_rules (user_id, title, days_of_week, active, est_minutes) values
          ($1, 'Stretch', '{1,3,5}', true, 10),
@@ -72,8 +72,8 @@ describe("ensure_day", () => {
          ($1, 'Old habit', '{1}', false, null)`,
       [owner.id],
     );
-    const first = await ensureDay(owner, "2027-01-04");
-    const second = await ensureDay(owner, "2027-01-04");
+    const first = await ensureDay(owner, "2021-01-04");
+    const second = await ensureDay(owner, "2021-01-04");
     expect(second).toBe(first);
 
     const tasks = await db.query<{ title: string; recurring_rule_id: string | null; est_minutes: number | null }>(
@@ -84,7 +84,7 @@ describe("ensure_day", () => {
     expect(tasks.rows[0]!.recurring_rule_id).not.toBeNull();
     expect(tasks.rows[0]!.est_minutes).toBe(10);
 
-    const sunday = await ensureDay(owner, "2027-01-03");
+    const sunday = await ensureDay(owner, "2021-01-03");
     const sundayTasks = await db.query("select title from public.tasks where day_id = $1", [sunday]);
     expect(sundayTasks.rows.map((t) => t.title)).toEqual(["Weekend run"]);
 
@@ -98,18 +98,18 @@ describe("ensure_day", () => {
 
 describe("recompute_day_score", () => {
   it("is null when no component has data", async () => {
-    const day = await ensureDay(owner, "2027-03-01");
+    const day = await ensureDay(owner, "2021-03-01");
     expect(await score(day)).toBeNull();
   });
 
   it("scores tasks alone, renormalised to 100", async () => {
-    const day = await ensureDay(owner, "2027-03-02");
+    const day = await ensureDay(owner, "2021-03-02");
     await addTasks(owner, day, [{ status: "done" }, { status: "todo" }, { status: "todo" }, { status: "skipped" }]);
     expect(await score(day)).toBe(25);
   });
 
   it("ignores soft-deleted tasks", async () => {
-    const day = await ensureDay(owner, "2027-03-03");
+    const day = await ensureDay(owner, "2021-03-03");
     await addTasks(owner, day, [{ status: "done" }, { status: "todo" }]);
     expect(await score(day)).toBe(50);
     await db.query("update public.tasks set deleted_at = now() where day_id = $1 and status = 'todo'", [day]);
@@ -117,7 +117,7 @@ describe("recompute_day_score", () => {
   });
 
   it("adds gym: went and rest_day count fully, skipped counts zero", async () => {
-    const day = await ensureDay(owner, "2027-03-04");
+    const day = await ensureDay(owner, "2021-03-04");
     await addTasks(owner, day, [{ status: "done" }, { status: "todo" }, { status: "todo" }, { status: "todo" }]);
     await setGym(day, "went");
     // (40 × 0.25 + 20 × 1) / 60 = 50
@@ -132,7 +132,7 @@ describe("recompute_day_score", () => {
   });
 
   it("scores calories in bands: ±10 % full, linear to zero at ±50 %", async () => {
-    const day = await ensureDay(owner, "2027-03-05");
+    const day = await ensureDay(owner, "2021-03-05");
     const meal = await addMeal(owner, day, 2000);
     expect(await score(day)).toBe(100);
 
@@ -151,7 +151,7 @@ describe("recompute_day_score", () => {
   });
 
   it("excludes calories without a target, planned meals, and soft-deleted meals", async () => {
-    const day = await ensureDay(owner, "2027-03-06");
+    const day = await ensureDay(owner, "2021-03-06");
     await addTasks(owner, day, [{ status: "done" }]);
     const planned = await addMeal(owner, day, 5000, { planned: true });
     expect(await score(day)).toBe(100);
@@ -169,7 +169,7 @@ describe("recompute_day_score", () => {
   });
 
   it("excludes skipped-with-reason tasks only when the owner opts in", async () => {
-    const day = await ensureDay(owner, "2027-03-07");
+    const day = await ensureDay(owner, "2021-03-07");
     await addTasks(owner, day, [
       { status: "done" },
       { status: "todo" },
@@ -186,7 +186,7 @@ describe("recompute_day_score", () => {
   });
 
   it("uses edited weights and drops zero-weight components", async () => {
-    const day = await ensureDay(owner, "2027-03-08");
+    const day = await ensureDay(owner, "2021-03-08");
     await addTasks(owner, day, [{ status: "done" }, { status: "todo" }]);
     await setGym(day, "went");
     await setWeights(owner, { tasks: 50, gym: 0, calories: 25, habits: 25 });
@@ -203,7 +203,7 @@ describe("recompute_day_score", () => {
       [habitUser.id],
     );
     const [read, , retired] = habits.rows.map((r) => r.id);
-    const day = await ensureDay(habitUser, "2027-03-09");
+    const day = await ensureDay(habitUser, "2021-03-09");
     await db.query("insert into public.habit_logs (user_id, habit_id, day_id, done) values ($1, $2, $3, true)", [
       habitUser.id,
       retired,
@@ -228,7 +228,7 @@ describe("recompute_day_score", () => {
 
 describe("daily_summary", () => {
   it("sums food, burn, tasks, time and habits for the day, ignoring deleted and planned rows", async () => {
-    const day = await ensureDay(owner, "2027-04-01");
+    const day = await ensureDay(owner, "2021-04-01");
     await addTasks(owner, day, [{ status: "done" }, { status: "skipped" }, { status: "todo" }]);
     const cat = await db.query<{ id: string }>(
       "select id from public.categories where user_id = $1 and name = 'Work'",
@@ -240,8 +240,8 @@ describe("daily_summary", () => {
     );
     await db.query(
       `insert into public.time_entries (user_id, day_id, task_id, started_at, ended_at) values
-         ($1, $2, $3, '2027-04-01 04:00Z', '2027-04-01 05:30Z'),
-         ($1, $2, null, '2027-04-01 06:00Z', '2027-04-01 06:20Z')`,
+         ($1, $2, $3, '2021-04-01 04:00Z', '2021-04-01 05:30Z'),
+         ($1, $2, null, '2021-04-01 06:00Z', '2021-04-01 06:20Z')`,
       [owner.id, day, task.rows[0]!.id],
     );
     await addMeal(owner, day, 700);
@@ -257,7 +257,7 @@ describe("daily_summary", () => {
     const { data, error } = await owner.client.from("daily_summary").select("*").eq("day_id", day).single();
     expect(error).toBeNull();
     expect(data).toMatchObject({
-      date: "2027-04-01",
+      date: "2021-04-01",
       status: "planned",
       kcal_in: 700,
       protein_g: 20,
@@ -292,11 +292,11 @@ describe("default categories", () => {
 
   it("deleting a user cascades through the score triggers without errors", async () => {
     const temp = await makeUser("cascade");
-    const day = await ensureDay(temp, "2027-05-01");
+    const day = await ensureDay(temp, "2021-05-01");
     await addTasks(temp, day, [{ status: "done" }]);
     await addMeal(temp, day, 1000);
     await db.query("delete from public.days where id = $1", [day]);
-    const kept = await ensureDay(temp, "2027-05-02");
+    const kept = await ensureDay(temp, "2021-05-02");
     await addTasks(temp, kept, [{ status: "todo" }]);
     await addMeal(temp, kept, 1000);
     await deleteUsers(temp);

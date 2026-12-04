@@ -113,3 +113,40 @@ export function toTaskTime(minutes: number): string {
 export function timelineLabel(minutes: number): string {
   return minutes >= DAY_END ? "24:00" : formatHm(minutes);
 }
+
+/** Where a new task goes when nothing is planned yet. */
+export const FIRST_SLOT_START = 9 * 60;
+
+/** Default times for a new task: "HH:MM" start and end plus the estimate in minutes. */
+export type SlotDefaults = { start: string; end: string; est: number };
+
+/** A slot as the add-task form's defaults; an end at midnight is stored as 23:59. */
+export function slotDefaults(span: Span): SlotDefaults {
+  return { start: formatHm(span.start), end: toTaskTime(span.end), est: span.end - span.start };
+}
+
+/**
+ * The next free 30-minute slot of a plan: starts at the latest planned end rounded up to the half hour
+ * (09:00 when nothing has a time) and is capped to the last slot before midnight (23:30–24:00).
+ */
+export function nextFreeSlot(tasks: readonly TimedLike[], length = SLOT_MINUTES): Span {
+  let latest: number | null = null;
+  for (const t of tasks) {
+    const span = blockSpan(t);
+    if (span && (latest === null || span.end > latest)) latest = span.end;
+  }
+  const from = latest === null ? FIRST_SLOT_START : Math.ceil(latest / SLOT_MINUTES) * SLOT_MINUTES;
+  const start = Math.min(from, DAY_END - length);
+  return { start, end: start + length };
+}
+
+/**
+ * The end a start time implies: start plus the estimate (30 minutes without one), never past midnight.
+ * Null when the start is empty or not a valid 24-hour time.
+ */
+export function impliedEnd(startInput: string, estMinutes: number | null): string | null {
+  const start = parseHm(startInput);
+  if (start === null) return null;
+  const length = estMinutes && estMinutes > 0 ? estMinutes : DEFAULT_BLOCK_MINUTES;
+  return toTaskTime(Math.min(start + length, DAY_END));
+}

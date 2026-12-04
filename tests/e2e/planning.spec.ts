@@ -269,7 +269,7 @@ test("plan meals from My Foods: totals against targets, never counted as eaten",
 test("time-block view: tap to edit on phones, drag to move and resize on desktop", async ({ page }, info) => {
   const title = unique(info, "Block");
   await page.goto("/plan");
-  await page.getByRole("button", { name: "Add task" }).click();
+  await page.getByRole("button", { name: "Add task", exact: true }).first().click();
   await dialog(page).getByLabel("Task", { exact: true }).fill(title);
   await dialog(page).getByLabel("Start", { exact: true }).fill("0900");
   await dialog(page).getByLabel("End", { exact: true }).fill("1000");
@@ -329,6 +329,117 @@ test("time-block view: tap to edit on phones, drag to move and resize on desktop
   await tomorrowRegion.getByRole("button", { name: `Delete ${title}` }).click();
   await saved;
   await expect(timeline.getByRole("button", { name: new RegExp(`^${title}`) })).toHaveCount(0);
+});
+
+test("add for tomorrow: empty-state or list button with the next free slot, a tapped slot, or no time", async ({
+  page,
+}, info) => {
+  const title = unique(info, "Default slot");
+  const slotTitle = unique(info, "Slot");
+  const keyTitle = unique(info, "Key slot");
+  const untimed = unique(info, "Untimed");
+  const { db, userId } = await owner();
+  await page.goto("/plan");
+  const tomorrow = page.getByRole("region", { name: /^Tomorrow/ });
+  const timeline = page.getByRole("region", { name: "Timeline" });
+  const start = dialog(page).getByLabel("Start", { exact: true });
+  const end = dialog(page).getByLabel("End", { exact: true });
+  const est = dialog(page).getByLabel("Est. min");
+
+  // 1. Empty plan: the card itself says what to do and its button opens the add sheet at 09:00–09:30.
+  //    (Other viewports share tomorrow; when it already has tasks, the button under the list is used.)
+  const empty = tomorrow.getByTestId("plan-empty");
+  // Both the empty card and the list have an "Add task" button: wait for the plan to render first.
+  await expect(tomorrow.getByRole("button", { name: "Add task", exact: true }).first()).toBeVisible();
+  const wasEmpty = await empty.isVisible();
+  info.annotations.push({ type: "plan", description: wasEmpty ? "empty state" : "list button" });
+  if (wasEmpty) {
+    await expect(empty).toContainText("Nothing planned for tomorrow yet");
+    await empty.getByRole("button", { name: "Add task", exact: true }).click();
+    await expect(start).toHaveValue("09:00");
+    await expect(end).toHaveValue("09:30");
+  } else {
+    await tomorrow.getByRole("button", { name: "Add task", exact: true }).first().click();
+    await expect(start).toHaveValue(/^([01]\d|2[0-3]):[03]0$/);
+  }
+  await expect(est).toHaveValue("30");
+  const shownStart = await start.inputValue();
+  const shownEnd = await end.inputValue();
+  await dialog(page).getByLabel("Task", { exact: true }).fill(title);
+  let saved = serverAction(page);
+  await dialog(page).getByLabel("Task", { exact: true }).press("Enter"); // submit; a toast can cover the button
+  await saved;
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(tomorrow.getByRole("listitem").filter({ hasText: title })).toContainText(`${shownStart}–${shownEnd}`);
+  const { data: rows } = await db
+    .from("tasks")
+    .select("planned_start, planned_end, est_minutes")
+    .eq("user_id", userId)
+    .eq("title", title)
+    .is("deleted_at", null);
+  expect(rows).toEqual([{ planned_start: `${shownStart}:00`, planned_end: `${shownEnd}:00`, est_minutes: 30 }]);
+
+  // 2. Tap a free slot on the timeline: the sheet opens at that slot; a longer estimate moves the end.
+  const slot = timeline.getByRole("button", { name: /^Free slot / }).first();
+  const slotStart = (await slot.getAttribute("data-slot-start"))!;
+  const startMin = Number(slotStart.slice(0, 2)) * 60 + Number(slotStart.slice(3));
+  const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  if (info.project.use.hasTouch) await slot.tap();
+  else await slot.click();
+  await expect(dialog(page)).toHaveAccessibleName("Add a task for tomorrow");
+  await expect(start).toHaveValue(slotStart);
+  await expect(end).toHaveValue(hm(startMin + 30));
+  await est.fill("45");
+  await expect(end).toHaveValue(hm(startMin + 45));
+  await dialog(page).getByLabel("Task", { exact: true }).fill(slotTitle);
+  saved = serverAction(page);
+  await dialog(page).getByLabel("Task", { exact: true }).press("Enter"); // submit; a toast can cover the button
+  await saved;
+  await expect(timeline.getByRole("button", { name: `${slotTitle}, ${slotStart}–${hm(startMin + 45)}` })).toBeVisible();
+
+  // 3. Keyboard: the free slots are one tab stop; arrows move between them and Enter opens the sheet.
+  const focusable = timeline.locator('[aria-label^="Free slot "][tabindex="0"]');
+  await focusable.focus();
+  const firstKey = (await focusable.getAttribute("data-slot-start"))!;
+  await page.keyboard.press("ArrowDown");
+  const next = timeline.locator('[aria-label^="Free slot "]:focus');
+  const nextStart = (await next.getAttribute("data-slot-start"))!;
+  expect(nextStart > firstKey).toBe(true);
+  await page.keyboard.press("Enter");
+  await expect(start).toHaveValue(nextStart);
+  await dialog(page).getByLabel("Task", { exact: true }).fill(keyTitle);
+  saved = serverAction(page);
+  await dialog(page).getByLabel("Task", { exact: true }).press("Enter"); // submit; a toast can cover the button
+  await saved;
+  await expect(timeline.getByRole("button", { name: new RegExp(`^${keyTitle}, ${nextStart}–`) })).toBeVisible();
+
+  // 4. "No time" clears the defaults for an untimed task. Let the "Task added" toasts close first.
+  await page.mouse.move(0, 0);
+  await expect(page.getByText("Task added")).toHaveCount(0, { timeout: 15_000 });
+  await tomorrow.getByRole("button", { name: "Add task", exact: true }).first().click();
+  await dialog(page).getByRole("button", { name: "No time" }).click();
+  await expect(start).toHaveValue("");
+  await expect(end).toHaveValue("");
+  await expect(est).toHaveValue("");
+  await dialog(page).getByLabel("Task", { exact: true }).fill(untimed);
+  saved = serverAction(page);
+  await dialog(page).getByLabel("Task", { exact: true }).press("Enter"); // submit; a toast can cover the button
+  await saved;
+  await expect(tomorrow.getByRole("listitem").filter({ hasText: untimed })).toBeVisible();
+  const { data: untimedRow } = await db
+    .from("tasks")
+    .select("planned_start, planned_end, est_minutes")
+    .eq("user_id", userId)
+    .eq("title", untimed)
+    .single();
+  expect(untimedRow).toEqual({ planned_start: null, planned_end: null, est_minutes: null });
+  await expectNoHorizontalScroll(page);
+
+  await db
+    .from("tasks")
+    .update({ deleted_at: new Date().toISOString() })
+    .eq("user_id", userId)
+    .in("title", [title, slotTitle, keyTitle, untimed]);
 });
 
 test("plan vs actual on the task sheet and in the Day view", async ({ page }, info) => {
