@@ -8,6 +8,7 @@ import { addWaterTodayAction } from "@/components/offline/actions";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { MealCameraLabel } from "@/components/food/meal-capture";
+import { openSpendSheet } from "@/components/spend/open-spend";
 import { cn } from "@/lib/utils";
 import { WATER_STEP_ML } from "@/lib/water";
 import { QUICK_ADD_ACTIONS } from "./actions";
@@ -84,6 +85,19 @@ export function QuickAddSheet() {
                     <MealCameraLabel data-quick-add={id} className={ROW} onPicked={() => setOpen(false)}>
                       {content}
                     </MealCameraLabel>
+                  ) : id === "spend" && ready ? (
+                    // Opens the Today card's spend sheet in place: no navigation, so it is instant and works offline.
+                    <button
+                      type="button"
+                      data-quick-add={id}
+                      className={cn(ROW, "w-full text-left")}
+                      onClick={() => {
+                        setOpen(false);
+                        openSpendSheet();
+                      }}
+                    >
+                      {content}
+                    </button>
                   ) : id === "water" && ready ? (
                     <button
                       type="button"

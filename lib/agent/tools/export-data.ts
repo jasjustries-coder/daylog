@@ -10,7 +10,7 @@ export const exportData = defineTool({
   title: "Export all data",
   description:
     "Returns every row of the owner's data as JSON, one array per table (days, tasks, time_entries, workouts, " +
-    "workout_sets, meals, meal_items, foods, day_metrics, habits, notes, …), including soft-deleted rows. Photos " +
+    "workout_sets, meals, meal_items, foods, day_metrics, habits, notes, spends (amount_paise = ₹ × 100), …), including soft-deleted rows. Photos " +
     "are listed by storage path only; files are not included. Units as stored: kg, kcal, grams, seconds, ml.",
   scope: "read",
   input: z.object({}),

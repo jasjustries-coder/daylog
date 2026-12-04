@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { QuickAddSheet } from "@/components/quick-add/quick-add-sheet";
+import { SpentTodayCard } from "@/components/spend/spent-today-card";
 import { CloseDay } from "@/components/today/close-day";
 import { DayHeader } from "@/components/today/day-header";
 import { GymCard } from "@/components/today/gym-card";
@@ -41,6 +42,7 @@ async function Today() {
         <div className="flex flex-col gap-4">
           <GymCard {...props} />
           <MealsStrip {...props} />
+          <SpentTodayCard {...props} />
         </div>
         <div className="flex flex-col gap-4 sm:col-span-2 lg:col-span-1">
           <HabitsRow {...props} />

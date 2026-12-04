@@ -12,6 +12,7 @@ const EXPECTED = [
   "search",
   "search_foods",
   "get_insights",
+  "list_spends",
   "list_trackers",
   "plan_day",
   "add_task",
@@ -26,6 +27,7 @@ const EXPECTED = [
   "update_meal",
   "save_food",
   "log_metrics",
+  "log_spend",
   "set_tracker_value",
   "write_reflection",
   "add_note",
@@ -59,6 +61,8 @@ describe("agent tool registry", () => {
     expect(text("log_workout")).toMatch(/kg/);
     expect(text("log_workout")).toMatch(/minutes/);
     expect(text("log_metrics")).toMatch(/kg/);
+    expect(text("log_spend")).toMatch(/₹/);
+    expect(text("list_spends")).toMatch(/₹/);
     for (const tool of TOOLS) {
       const schema = JSON.stringify(toolInputSchema(tool));
       if (schema.includes('"date"')) expect(schema, tool.name).toMatch(/YYYY-MM-DD/);
@@ -72,6 +76,7 @@ describe("agent tool registry", () => {
       "get_day",
       "get_insights",
       "list_days",
+      "list_spends",
       "list_trackers",
       "search",
       "search_foods",

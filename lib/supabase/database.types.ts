@@ -313,6 +313,52 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"spend_categories": {
+                  Row: {
+                    "color": string | null,"created_at": string,"deleted_at": string | null,"id": string,"name": string,"sort_order": number,"updated_at": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "color"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"id"?: string,"name": string,"sort_order"?: number,"updated_at"?: string | null,"user_id"?: string
+                  }
+                  Update: {
+                    "color"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"id"?: string,"name"?: string,"sort_order"?: number,"updated_at"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"spends": {
+                  Row: {
+                    "amount_paise": number,"category_id": string | null,"created_at": string,"day_id": string,"deleted_at": string | null,"id": string,"note": string | null,"spent_at": string,"updated_at": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_paise": number,"category_id"?: string | null,"created_at"?: string,"day_id": string,"deleted_at"?: string | null,"id"?: string,"note"?: string | null,"spent_at"?: string,"updated_at"?: string | null,"user_id"?: string
+                  }
+                  Update: {
+                    "amount_paise"?: number,"category_id"?: string | null,"created_at"?: string,"day_id"?: string,"deleted_at"?: string | null,"id"?: string,"note"?: string | null,"spent_at"?: string,"updated_at"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "spends_category_id_fkey"
+      columns: ["category_id"]
+isOneToOne: false
+      referencedRelation: "spend_categories"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "spends_day_id_fkey"
+      columns: ["day_id"]
+isOneToOne: false
+      referencedRelation: "daily_summary"
+      referencedColumns: ["day_id"]
+    },{
+      foreignKeyName: "spends_day_id_fkey"
+      columns: ["day_id"]
+isOneToOne: false
+      referencedRelation: "days"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"taggings": {
                   Row: {
                     "created_at": string,"deleted_at": string | null,"entity_id": string,"entity_type": string,"id": string,"tag_id": string,"updated_at": string | null,"user_id": string
@@ -644,6 +690,9 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "get_insights":
+{ Args: { "p_from": string,"p_to": string,"p_user_id": string }; Returns: Json
+                           },
+"get_spend_insights":
 { Args: { "p_from": string,"p_to": string,"p_user_id": string }; Returns: Json
                            },
 "health_check":

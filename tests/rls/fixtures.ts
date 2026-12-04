@@ -31,6 +31,9 @@ tgg as (insert into public.taggings (user_id, tag_id, entity_type, entity_id) se
 at as (insert into public.api_tokens (user_id, name, token_hash, token_prefix, scope)
        values ('${uid}', 'cli', md5(random()::text), 'dl_abc', 'read') returning id),
 al as (insert into public.agent_audit_log (user_id, token_id, tool) select '${uid}', at.id, 'log_meal' from at returning id),
+sc as (insert into public.spend_categories (user_id, name, color) values ('${uid}', 'Fixture', '#64748b') returning id),
+sp as (insert into public.spends (user_id, day_id, category_id, amount_paise, note)
+       select '${uid}', d.id, sc.id, 18000, 'Auto' from d, sc returning id),
 oo as (insert into public.offline_ops (user_id, op_id, kind) values ('${uid}', gen_random_uuid(), 'water.add') returning op_id)
 select 1;
 `;

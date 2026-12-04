@@ -31,6 +31,8 @@ export const EXPORT_TABLES = [
   "trackers",
   "tracker_values",
   "notes",
+  "spend_categories",
+  "spends",
   "tags",
   "taggings",
   "api_tokens",

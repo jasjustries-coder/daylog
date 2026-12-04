@@ -15,6 +15,7 @@ import { getPhotoUploadUrl } from "./photo-upload";
 import { planDay } from "./plan-day";
 import { searchTool } from "./search";
 import { searchFoodsTool } from "./search-foods";
+import { listSpendsTool, logSpend } from "./spends";
 import { listTrackersTool, setTrackerValueTool } from "./trackers";
 import { startTimerTool, stopTimerTool } from "./timer";
 import { updateTaskTool } from "./update-task";
@@ -31,6 +32,7 @@ export const TOOLS: readonly AgentTool[] = [
   searchTool,
   searchFoodsTool,
   getInsightsTool,
+  listSpendsTool,
   listTrackersTool,
   planDay,
   addTask,
@@ -45,6 +47,7 @@ export const TOOLS: readonly AgentTool[] = [
   updateMealTool,
   saveFood,
   logMetrics,
+  logSpend,
   setTrackerValueTool,
   writeReflection,
   addNote,

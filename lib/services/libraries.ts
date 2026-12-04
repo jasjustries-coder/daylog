@@ -9,16 +9,18 @@ import type { ServiceContext } from "./context";
 import { dbFail, fail, fromZodError, ok, ServiceError, type Result } from "./result";
 
 /**
- * Libraries (FR-SET-2): categories, exercises, My Foods, habits, custom trackers. Same shape for each: list, create, update,
- * soft delete (sets deleted_at) and restore (the undo of a delete). Feature slices reuse `list*` for pickers.
+ * Libraries (FR-SET-2): categories, exercises, My Foods, habits, custom trackers, spend categories (FR-SPEND-2).
+ * Same shape for each: list, create, update, soft delete (sets deleted_at) and restore (the undo of a delete).
+ * Feature slices reuse `list*` for pickers.
  */
-type LibraryTable = "categories" | "exercises" | "foods" | "habits" | "trackers";
+type LibraryTable = "categories" | "exercises" | "foods" | "habits" | "trackers" | "spend_categories";
 
 export type Category = Tables<"categories">;
 export type Exercise = Tables<"exercises">;
 export type Food = Tables<"foods">;
 export type Habit = Tables<"habits">;
 export type Tracker = Tables<"trackers">;
+export type SpendCategory = Tables<"spend_categories">;
 
 type Order = { column: string; ascending: boolean }[];
 
@@ -110,6 +112,12 @@ export const habits = library<Habit>("habits", habitSchema, [
 export const trackers = library<Tracker>("trackers", trackerSchema, [
   { column: "active", ascending: false },
   { column: "created_at", ascending: true },
+]);
+
+/** Spend categories (FR-SPEND-2): same name + colour shape as task categories. */
+export const spendCategories = library<SpendCategory>("spend_categories", categorySchema, [
+  { column: "sort_order", ascending: true },
+  { column: "name", ascending: true },
 ]);
 
 export type LibraryName = LibraryTable;
