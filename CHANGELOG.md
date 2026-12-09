@@ -41,6 +41,41 @@
 - Suggestions use the latest photo of the meal. Captions are for day photos only (meal photos keep the meal note).
 - A quick-add day photo taken offline goes to the last day Today showed on that device.
 
+### Portion hint for meal photo suggestions (FR-FOOD-8, owner request)
+
+The owner's 60 g chicken breast photo came back as a whole breast (220 kcal, 46 g protein). A photo alone does not
+show the amount, so the owner can now say it.
+
+- My Foods matching for photo suggestions is now exact (case, punctuation, brackets and plurals ignored). A
+  partial match had turned Gemini's "chicken" into the owner's "Chicken biryani" (650 kcal).
+
+- Meal screen: a "How much? (optional, the whole plate)" row above "Suggest items from photo" and in the review
+  panel: amount (decimal keypad, 16px, labelled) and a unit select (g, ml, piece, katori, cup, tbsp, plate; default
+  g), all 44px tall. In the panel a "Re-estimate" button asks again with the hint. An empty amount means no hint;
+  a bad one (≤ 0, > 5000, not a number) shows one line and disables the buttons.
+- Server: `portionHintSchema` (Zod, amount 0 < x ≤ 5000, unit enum) in `lib/photo-ai.ts`; the service rejects a bad
+  hint before any call. The prompt gains "The whole plate is 60 g. Estimate … for exactly this amount … the item
+  portions add up to 60 g", plus Indian units (1 katori ≈ 150 ml, 1 cup ≈ 240 ml, 1 tbsp ≈ 15 ml, 1 plate = a
+  typical full thali). Each re-estimate is a normal call and counts toward the daily budget.
+- My Foods with a hint: the estimate for the given amount wins over a My Foods serving, except when the hint is in
+  grams and the My Foods `serving_desc` has grams ("100 g", "1 bowl (250 g)"): then its values are scaled to the
+  item's grams (`gramsIn`, `scaleFood`). The row shows "My Foods, scaled" and is saved as a custom item, since
+  meal items copied from My Foods only take ×0.5–×2.
+- Agent tool `suggest_meal_items` takes optional `amount` + `unit` (same schema; unit defaults to g, unit alone is
+  refused) and returns `scaled_from_food_id` on scaled rows.
+- Tests: unit (schema limits, form parsing, prompt carries the hint, plurals, gram parsing and scaling, My Foods
+  rules, agent tool schema); Playwright `photo-extras.spec.ts` enters 60 g → Re-estimate; the Gemini stand-in
+  answers a different single item only when the prompt says "The whole plate is 60 g." and the panel shows it
+  with portion "60 g".
+
+#### Assumptions
+
+- The hint is the total for the plate, not per item. With one suggested item its portion text becomes the hint
+  ("60 g"); with several, Gemini splits the amount and writes each portion.
+- Scaling My Foods needs the item's grams: the hint itself for a single item, otherwise the item's portion when
+  Gemini wrote it in grams. Any other case (ml, katori, no grams in the serving) keeps Gemini's estimate.
+- The hint is kept on screen until the page reloads; camera-first auto suggestions run without one.
+
 ### Slice S — Spending (FR-SPEND-1..4, owner request, not in the PRD)
 
 New requirements, numbered here:

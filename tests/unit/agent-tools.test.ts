@@ -168,3 +168,20 @@ describe("Phase 3 tool schemas", () => {
     expect(snippetToMarkdown("plain")).toBe("plain");
   });
 });
+
+describe("suggest_meal_items portion hint", () => {
+  const tool = TOOLS.find((t) => t.name === "suggest_meal_items")!;
+  const photo_id = "7c6b5a49-3827-4e1d-9c0b-a9f8e7d6c5b4";
+  const valid = (input: unknown) => tool.input.safeParse(input).success;
+
+  it("takes an optional amount and unit with the meal screen's limits", () => {
+    expect(valid({ photo_id })).toBe(true);
+    expect(valid({ photo_id, amount: 60, unit: "g" })).toBe(true);
+    expect(valid({ photo_id, amount: 1.5, unit: "katori" })).toBe(true);
+    expect(valid({ photo_id, amount: 60 })).toBe(true);
+    expect(valid({ photo_id, unit: "g" })).toBe(false);
+    expect(valid({ photo_id, amount: 0, unit: "g" })).toBe(false);
+    expect(valid({ photo_id, amount: 5001, unit: "g" })).toBe(false);
+    expect(valid({ photo_id, amount: 60, unit: "oz" })).toBe(false);
+  });
+});

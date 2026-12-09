@@ -32,6 +32,18 @@ const GEMINI_ITEMS = [
   { name: "E2E moong dal", portion: "1 katori", kcal: 150, protein_g: 9, carbs_g: 20, fat_g: 4, confidence: 0.8 },
   { name: "E2E mystery chutney", portion: "1 tbsp", kcal: 40, protein_g: 1, carbs_g: 5, fat_g: 2, confidence: 0.2 },
 ];
+/** Answer when the prompt carries a 60 g portion hint. */
+const GEMINI_ITEMS_60G = [
+  {
+    name: "E2E hintgrill tikka",
+    portion: "1 piece",
+    kcal: 99,
+    protein_g: 18.6,
+    carbs_g: 0,
+    fat_g: 2.2,
+    confidence: 0.9,
+  },
+];
 
 /**
  * Google Gemini stand-in (GEMINI_BASE_URL points here): POST /v1beta/models/<model>:generateContent with the
@@ -50,10 +62,13 @@ function gemini(req, res) {
     }
     const image = body?.contents?.[0]?.parts?.find((p) => p.inlineData)?.inlineData;
     if (!image?.data || !/^image\/(webp|jpeg)$/.test(image.mimeType)) return send(res, 400, { error: { code: 400 } });
+    const prompt = body.contents[0].parts.map((p) => p.text ?? "").join(" ");
+    // Portion hint: "The whole plate is 60 g." answers one item sized for 60 g, so the test sees the hint arrive.
+    const items = prompt.includes("The whole plate is 60 g.") ? GEMINI_ITEMS_60G : GEMINI_ITEMS;
     send(res, 200, {
       candidates: [
         {
-          content: { role: "model", parts: [{ text: JSON.stringify({ items: GEMINI_ITEMS }) }] },
+          content: { role: "model", parts: [{ text: JSON.stringify({ items }) }] },
           finishReason: "STOP",
         },
       ],

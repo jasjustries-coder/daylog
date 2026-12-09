@@ -13,6 +13,7 @@ import {
   messageForStatus,
   parseGeminiResponse,
   PHOTO_AI_MESSAGES,
+  portionHintSchema,
   toReviewList,
   usageDay,
   type ReviewSuggestion,
@@ -66,14 +67,20 @@ function toBase64(bytes: ArrayBuffer): string {
   return Buffer.from(bytes).toString("base64");
 }
 
-/** Suggests meal items for one meal photo. A read: it never writes meal items. */
+/**
+ * Suggests meal items for one meal photo. A read: it never writes meal items. `hint` is the optional "How much?"
+ * total for the plate ({ amount, unit }); every call, re-estimates included, counts toward the daily budget.
+ */
 export async function suggestMealItems(
   ctx: ServiceContext,
   photoId: unknown,
+  hint?: unknown,
   { fetchImpl = fetch, now = new Date() }: { fetchImpl?: FetchLike; now?: Date } = {},
 ): Promise<Result<MealSuggestions>> {
   const id = idSchema.safeParse(photoId);
   if (!id.success) return fail("Unknown photo");
+  const portion = portionHintSchema.nullish().safeParse(hint);
+  if (!portion.success) return fail(PHOTO_AI_MESSAGES.badHint);
 
   const status = await getPhotoAiStatus(ctx);
   if (!status.configured) return fail(PHOTO_AI_MESSAGES.notConfigured);
@@ -105,7 +112,9 @@ export async function suggestMealItems(
     const res = await fetchImpl(geminiUrl(base, model), {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY! },
-      body: JSON.stringify(buildGeminiRequest({ base64: toBase64(await file.data.arrayBuffer()), mimeType })),
+      body: JSON.stringify(
+        buildGeminiRequest({ base64: toBase64(await file.data.arrayBuffer()), mimeType }, portion.data),
+      ),
       signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
       cache: "no-store",
     });
@@ -125,7 +134,7 @@ export async function suggestMealItems(
   return ok({
     photo_id: photo.id,
     meal_id: photo.entity_id,
-    items: toReviewList(parsed.items, library),
+    items: toReviewList(parsed.items, library, portion.data),
     message: null,
   });
 }

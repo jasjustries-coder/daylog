@@ -1,13 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, Sparkles } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { Loader2, RefreshCw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { addSuggestedItemsAction, suggestMealItemsAction } from "@/components/offline/actions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/settings/field";
 import { Input } from "@/components/ui/input";
-import type { ReviewSuggestion } from "@/lib/photo-ai";
+import {
+  MAX_PORTION_AMOUNT,
+  parsePortionHint,
+  PORTION_UNITS,
+  type PortionHint,
+  type ReviewSuggestion,
+} from "@/lib/photo-ai";
 import type { SignedPhoto } from "@/lib/services/photos";
 
 /** Set by camera-first meal logging so the meal screen asks for suggestions once the photo has uploaded. */
@@ -51,6 +58,68 @@ type State =
   { kind: "idle" } | { kind: "loading" } | { kind: "review"; rows: Row[] } | { kind: "message"; text: string };
 
 /**
+ * The optional "How much?" row: total amount on the plate and its unit. The 16px input opens the decimal keypad;
+ * `action` (Re-estimate) sits on the same row once suggestions are shown.
+ */
+function PortionHintRow({
+  amount,
+  unit,
+  invalid,
+  disabled,
+  onAmount,
+  onUnit,
+  action,
+}: {
+  amount: string;
+  unit: string;
+  invalid: boolean;
+  disabled: boolean;
+  onAmount: (v: string) => void;
+  onUnit: (v: string) => void;
+  action?: ReactNode;
+}) {
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-1" data-testid="portion-hint">
+      <legend className="mb-1 text-sm font-medium">
+        How much? <span className="font-normal text-muted-foreground">(optional, the whole plate)</span>
+      </legend>
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          aria-label="Amount"
+          inputMode="decimal"
+          placeholder="e.g. 60"
+          value={amount}
+          disabled={disabled}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? "portion-hint-error" : undefined}
+          className="h-11 w-24 text-base"
+          onChange={(e) => onAmount(e.target.value)}
+        />
+        <NativeSelect
+          aria-label="Unit"
+          value={unit}
+          disabled={disabled}
+          className="w-28"
+          onChange={(e) => onUnit(e.target.value)}
+        >
+          {PORTION_UNITS.map((u) => (
+            <option key={u} value={u}>
+              {u}
+            </option>
+          ))}
+        </NativeSelect>
+        {action}
+      </div>
+      {invalid && (
+        <p id="portion-hint-error" role="alert" className="text-xs text-destructive">
+          Enter an amount more than 0 and at most {MAX_PORTION_AMOUNT}.
+        </p>
+      )}
+    </fieldset>
+  );
+}
+
+/**
  * Photo suggestions (FR-FOOD-8): asks the server for items seen in the latest meal photo and shows them for
  * review. The owner edits or unticks rows; nothing is saved until "Add". Any failure shows a short message and
  * the usual manual buttons stay right below.
@@ -58,13 +127,17 @@ type State =
 export function PhotoSuggestions({ mealId, photos }: { mealId: string; photos: SignedPhoto[] }) {
   const [state, setState] = useState<State>({ kind: "idle" });
   const [saving, setSaving] = useState(false);
+  const [amount, setAmount] = useState("");
+  const [unit, setUnit] = useState<string>("g");
   const latest = photos.at(-1) ?? null;
   const asked = useRef(false);
+  const hint = parsePortionHint(amount, unit);
+  const hintInvalid = hint === undefined;
 
-  const suggest = useCallback(async (photoId: string) => {
+  const suggest = useCallback(async (photoId: string, portion: PortionHint | null = null) => {
     setState({ kind: "loading" });
     try {
-      const result = await suggestMealItemsAction(photoId);
+      const result = await suggestMealItemsAction(photoId, portion);
       if (!result.ok) setState({ kind: "message", text: result.error });
       else if (result.data.items.length === 0)
         setState({ kind: "message", text: result.data.message ?? "No items found. Add them by hand." });
@@ -136,7 +209,20 @@ export function PhotoSuggestions({ mealId, photos }: { mealId: string; photos: S
       </h2>
       {state.kind === "idle" || state.kind === "message" ? (
         <>
-          <Button variant="outline" className="h-11 gap-2" onClick={() => void suggest(latest.id)}>
+          <PortionHintRow
+            amount={amount}
+            unit={unit}
+            invalid={hintInvalid}
+            disabled={false}
+            onAmount={setAmount}
+            onUnit={setUnit}
+          />
+          <Button
+            variant="outline"
+            className="h-11 gap-2"
+            disabled={hintInvalid}
+            onClick={() => void suggest(latest.id, hint ?? null)}
+          >
             <Sparkles aria-hidden /> Suggest items from photo
           </Button>
           {state.kind === "message" && (
@@ -155,6 +241,24 @@ export function PhotoSuggestions({ mealId, photos }: { mealId: string; photos: S
           <p className="text-sm text-muted-foreground">
             Suggested from the photo. Check the amounts, untick what is wrong, then add.
           </p>
+          <PortionHintRow
+            amount={amount}
+            unit={unit}
+            invalid={hintInvalid}
+            disabled={saving}
+            onAmount={setAmount}
+            onUnit={setUnit}
+            action={
+              <Button
+                variant="outline"
+                className="h-11 gap-2"
+                disabled={saving || hintInvalid}
+                onClick={() => void suggest(latest.id, hint ?? null)}
+              >
+                <RefreshCw aria-hidden /> Re-estimate
+              </Button>
+            }
+          />
           <ul className="flex flex-col gap-2" aria-label="Suggested items">
             {state.rows.map((r) => (
               <li key={r.key} className="flex items-start gap-2" data-testid="suggestion-row">
@@ -177,6 +281,7 @@ export function PhotoSuggestions({ mealId, photos }: { mealId: string; photos: S
                       onChange={(e) => update(r.key, { name: e.target.value, food_id: null })}
                     />
                     {r.food_id && <Badge variant="secondary">My Foods</Badge>}
+                    {r.scaled_from_food_id && <Badge variant="secondary">My Foods, scaled</Badge>}
                   </div>
                   <p className="truncate text-xs text-muted-foreground">
                     {[r.portion, r.confidence < 0.5 ? "unsure" : null].filter(Boolean).join(" · ") || " "}
