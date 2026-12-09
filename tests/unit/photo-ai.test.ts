@@ -147,17 +147,24 @@ describe("My Foods matching", () => {
     expect(normalizeFoodName("Glass")).toBe("glass");
   });
 
-  it("prefers an exact name, then the closest word match", () => {
+  it("matches only the same name, never a partial one", () => {
     expect(matchMyFood("roti", foods)?.id).toBe("b");
     expect(matchMyFood("Rotis", foods)?.id).toBe("b");
-    expect(matchMyFood("Dal", foods)?.id).toBe("a");
+    expect(matchMyFood("Dal", foods)).toBeNull();
+    expect(matchMyFood("Dal Tadka", foods)?.id).toBe("a");
+    expect(
+      matchMyFood("chicken", [
+        ...foods,
+        { id: "e", name: "Chicken biryani", kcal: 650, protein_g: 30, carbs_g: 80, fat_g: 22 },
+      ]),
+    ).toBeNull();
     expect(matchMyFood("Jeera Rice", foods)?.id).toBe("d");
     expect(matchMyFood("Paneer butter masala", foods)).toBeNull();
     expect(matchMyFood("   ", foods)).toBeNull();
   });
 
   it("uses My Foods values when matched and unticks unsure items", () => {
-    const list = toReviewList([item({ name: "Dal" }), item({ name: "Mystery curry", confidence: 0.3 })], foods);
+    const list = toReviewList([item({ name: "Dal tadka" }), item({ name: "Mystery curry", confidence: 0.3 })], foods);
     expect(list[0]).toMatchObject({ food_id: "a", name: "Dal tadka", kcal: 180, portion: "1 katori", selected: true });
     expect(list[1]).toMatchObject({ food_id: null, name: "Mystery curry", kcal: 150, selected: false });
   });
@@ -174,7 +181,7 @@ describe("My Foods matching", () => {
       { id: "e", name: "Chicken breast", kcal: 165, protein_g: 31, carbs_g: 0, fat_g: 3.6, serving_desc: "100 g" },
       { id: "f", name: "Paneer", kcal: 330, protein_g: 22, carbs_g: null, fat_g: 26, serving_desc: "1 bowl (125 g)" },
     ];
-    const chicken = item({ name: "Grilled chicken breast", portion: "1 breast", kcal: 220, protein_g: 46 });
+    const chicken = item({ name: "Chicken breasts", portion: "1 breast", kcal: 220, protein_g: 46 });
 
     // One item, 60 g: My Foods 100 g values × 0.6; the portion is the hint; saved as a custom item.
     const [scaled] = toReviewList([chicken], withGrams, { amount: 60, unit: "g" });

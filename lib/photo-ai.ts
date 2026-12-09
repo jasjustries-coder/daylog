@@ -209,31 +209,13 @@ type FoodLike = {
 };
 
 /**
- * The My Foods entry that a suggestion names: the same normalized name, or every word of the shorter name in
- * the longer one (e.g. "dal" ↔ "Dal tadka", "roti" ↔ "Rotis"). Exact matches win, then the shortest name.
+ * The My Foods entry that a suggestion names: the same name after normalizing case, punctuation, brackets and
+ * plurals ("roti" ↔ "Rotis"). Partial word matches are not used: "chicken" must not pick up "Chicken biryani".
  */
 export function matchMyFood<F extends FoodLike>(name: string, foods: readonly F[]): F | null {
   const target = normalizeFoodName(name);
   if (!target) return null;
-  const targetWords = target.split(" ");
-  let best: { food: F; score: number } | null = null;
-  for (const food of foods) {
-    const n = normalizeFoodName(food.name);
-    if (!n) continue;
-    let score = 0;
-    if (n === target) score = 1000;
-    else {
-      const words = n.split(" ");
-      const [short, long] = words.length <= targetWords.length ? [words, targetWords] : [targetWords, words];
-      if (short.every((w) => long.includes(w))) score = 100 - Math.abs(words.length - targetWords.length) * 10;
-    }
-    if (
-      score > 0 &&
-      (!best || score > best.score || (score === best.score && food.name.length < best.food.name.length))
-    )
-      best = { food, score };
-  }
-  return best?.food ?? null;
+  return foods.find((food) => normalizeFoodName(food.name) === target) ?? null;
 }
 
 export type ReviewSuggestion = PhotoSuggestion & {

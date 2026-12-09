@@ -46,6 +46,9 @@
 The owner's 60 g chicken breast photo came back as a whole breast (220 kcal, 46 g protein). A photo alone does not
 show the amount, so the owner can now say it.
 
+- My Foods matching for photo suggestions is now exact (case, punctuation, brackets and plurals ignored). A
+  partial match had turned Gemini's "chicken" into the owner's "Chicken biryani" (650 kcal).
+
 - Meal screen: a "How much? (optional, the whole plate)" row above "Suggest items from photo" and in the review
   panel: amount (decimal keypad, 16px, labelled) and a unit select (g, ml, piece, katori, cup, tbsp, plate; default
   g), all 44px tall. In the panel a "Re-estimate" button asks again with the hint. An empty amount means no hint;
