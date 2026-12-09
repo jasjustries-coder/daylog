@@ -1,0 +1,46 @@
+name: Keep-alive
+
+# A free Supabase project pauses after a week without activity. Every 3 days this runs `select 1`
+# twice: once through the app (/api/health → rpc health_check) and once straight through PostgREST
+# with the publishable key. public.health_check() is `select 1` and touches no user data.
+#
+# Secrets: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY (publishable key).
+# Optional variable APP_URL (defaults to the production URL).
+
+on:
+  schedule:
+    - cron: "0 3 */3 * *" # 08:30 IST every third day
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    name: Ping app and database
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      APP_URL: ${{ vars.APP_URL || 'https://daylog-livid-three.vercel.app' }}
+    steps:
+      - name: App health (/api/health runs select 1)
+        run: |
+          body=$(curl -fsS --retry 3 --retry-delay 10 --retry-all-errors --max-time 30 "$APP_URL/api/health")
+          echo "$body"
+          [ "$body" = '{"status":"ok"}' ] || { echo "::error::/api/health answered: $body"; exit 1; }
+
+      - name: Database through PostgREST (rpc health_check with the publishable key)
+        env:
+          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$ANON_KEY" ]; then
+            echo "::error::Set the NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY secrets"
+            exit 1
+          fi
+          body=$(curl -fsS --retry 3 --retry-delay 10 --retry-all-errors --max-time 30 \
+            -X POST "${SUPABASE_URL%/}/rest/v1/rpc/health_check" \
+            -H "apikey: $ANON_KEY" -H "Content-Type: application/json" -d '{}')
+          [ "$body" = "1" ] || { echo "::error::health_check answered: $body"; exit 1; }
+          echo "select 1 → $body"
+          echo "Keep-alive OK at $(date -u +%FT%TZ)" >> "$GITHUB_STEP_SUMMARY"

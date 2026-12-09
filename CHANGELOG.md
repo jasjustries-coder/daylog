@@ -1,5 +1,49 @@
 # Changelog
 
+## Phase 4 — Data safety and polish (in progress)
+
+### Slice A: backups, keep-alive and a tested restore (PRD §7 Reliability and backups)
+
+- `.github/workflows/backup.yml`, weekly job (Sunday 02:00 IST + manual): installs the Postgres client that
+  matches the server's major version (asked from the server, 17 today), dumps `public`, `private` and
+  `supabase_migrations` (`pg_dump -Fc -Z 9`, schema + data), `auth.users` + `auth.identities` (data only), a plain
+  `schema.sql`, `row-counts.txt` for every table and a Storage manifest (name, size, mimetype, updated_at of every
+  photo), checks the dumps with `pg_restore --list`, and commits them to `weekly/YYYY-MM-DD/` in the private
+  `jasjustries-coder/daylog-backups` repo over an SSH deploy key. Keeps the last 12 weekly folders. Fails on a
+  missing secret, any error, an empty result or a file at GitHub's 100 MB limit (warns from 80 MB); masks the DB
+  password; writes a size table to the job summary.
+- Same workflow, monthly photo job (1st of the month + manual): downloads photos changed since
+  `photos/last_run.txt` into `photos/<same path as the bucket>`, skips files over 50 MB with a warning, refreshes
+  `photos/manifest.json`, moves `last_run.txt` only after every download succeeded, and warns in the job summary
+  when the backup repo's pack size passes 800 MB.
+- `.github/workflows/keepalive.yml` (every 3 days + manual): `GET /api/health` must answer `{"status":"ok"}` and
+  `POST /rest/v1/rpc/health_check` with the publishable key must answer `1`. Both run `select 1` in Postgres
+  through the existing `public.health_check()` (granted to anon since Phase 1), so no new migration.
+- `scripts/backup/storage.mjs` (no dependencies): `manifest`, `download --since --max-bytes`, and
+  `upload --manifest` for restores. `scripts/backup/row-counts.sql`: exact row count per table.
+- `scripts/verify-restore.sh`: restore drill in a throwaway Supabase stack (own project id and ports); dumps with
+  the workflow's flags, restores data and photos, compares row counts, photos and RLS policy counts, then deletes
+  the stack.
+- `docs/RESTORE.md`: backup contents, owner setup, restore into (a) a fresh local stack and (b) a new Supabase
+  project including photos, row-count checks and re-pointing Vercel and GitHub secrets. Restore (a) tested on
+  2026-12-09: 32 of 32 tables, 19 of 19 photos and 110 of 110 RLS policies match.
+- CI: new "Workflow lint" job runs actionlint 1.7.12 (with shellcheck) in Docker on every workflow.
+
+#### Assumptions
+
+- The restore loads data into a schema built by the repo migrations, not the dump's schema, because the
+  migrations also create things outside `public`/`private` (the `photos` bucket and its policies, the trigger on
+  `auth.users`). The dump still has the full schema as a fallback.
+- Only `auth.users` and `auth.identities` are backed up from `auth`: enough to sign in with the same account and
+  keep every row's owner; sessions and refresh tokens are left out.
+- The dumps are custom format (`-Fc -Z 9`, already compressed) rather than gzipped SQL; `pg_restore` reads them
+  directly and can restore single tables.
+- The monthly photo job runs at 05:30 IST on the 1st (`0 0 1 * *` UTC), since 02:00 IST on the 1st would be the
+  last day of the previous month in UTC cron.
+- Deleting old weekly folders does not shrink git history; the 800 MB warning measures the real pack size, and
+  RESTORE.md explains how to move old photos out.
+- Keep-alive reads the app URL from the optional `APP_URL` Actions variable, defaulting to production.
+
 ## Phase 3.5 — Extras
 
 ### Slice P: photo of the day and meal photo suggestions (FR-GYM-9, FR-FOOD-8)
