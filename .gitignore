@@ -54,3 +54,6 @@ supabase/.branches
 
 # agent worktrees
 .claude/worktrees/
+
+# lighthouse reports (pnpm lighthouse)
+/.lighthouse/

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import "@/lib/zod-config";
 import { MEAL_TYPES } from "@/lib/meals";
 import { daysForPattern, RECURRENCE_PATTERNS } from "@/lib/recurrence";
 

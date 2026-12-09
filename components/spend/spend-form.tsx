@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Field, TextInput } from "@/components/settings/field";
 import { Button } from "@/components/ui/button";
 import { normalizeTimeInput } from "@/lib/meals";
-import { createSpendSchema, updateSpendSchema } from "@/lib/schemas/spend";
+import { loadSpendSchemas } from "@/lib/deferred";
 import { paiseToInput, parseRupees } from "@/lib/spend";
 import { cn } from "@/lib/utils";
 
@@ -56,6 +56,7 @@ export function SpendForm({
       note: note.trim() || null,
       ...(editing ? { time: normalizeTimeInput(time) } : {}),
     };
+    const { createSpendSchema, updateSpendSchema } = await loadSpendSchemas();
     const parsed = (editing ? updateSpendSchema : createSpendSchema).safeParse(values);
     if (!parsed.success) {
       setErrors(Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0]), i.message])));

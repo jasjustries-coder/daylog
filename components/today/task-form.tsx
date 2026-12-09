@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Field, NativeSelect, NumberInput, TextInput, toNumberOrNull } from "@/components/settings/field";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { taskSchema } from "@/lib/schemas/daily";
+import { loadDailySchemas } from "@/lib/deferred";
 import type { Result } from "@/lib/services/result";
 import { dbTimeToHm, normalizeHm } from "@/lib/time";
 import { impliedEnd, type SlotDefaults } from "@/lib/timeline";
@@ -103,6 +103,7 @@ export function TaskForm({
       planned_end: plannedEnd,
       est_minutes: toNumberOrNull(est),
     };
+    const { taskSchema } = await loadDailySchemas();
     const parsed = taskSchema.safeParse(input);
     if (!parsed.success || Object.keys(timeErrors).length) {
       const zodErrors = parsed.success

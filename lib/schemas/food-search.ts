@@ -1,4 +1,5 @@
 import { z } from "zod";
+import "@/lib/zod-config";
 
 /** Zod schemas for food search and Open Food Facts results (FR-FOOD-5). Client-safe. */
 

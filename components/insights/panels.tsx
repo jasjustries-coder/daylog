@@ -21,8 +21,8 @@ function Section({
   return (
     <Card role="region" aria-labelledby={`${id}-title`} className={className}>
       <CardHeader>
-        <CardTitle id={`${id}-title`} className="font-semibold">
-          {title}
+        <CardTitle className="font-semibold">
+          <h2 id={`${id}-title`}>{title}</h2>
         </CardTitle>
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>

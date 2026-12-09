@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { insightsRangeSchema } from "@/lib/schemas/insights";
 import type { ServiceContext } from "./context";
 import { ServiceError } from "./result";

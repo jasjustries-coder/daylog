@@ -16,27 +16,7 @@ import {
   type ReviewSuggestion,
 } from "@/lib/photo-ai";
 import type { SignedPhoto } from "@/lib/services/photos";
-
-/** Set by camera-first meal logging so the meal screen asks for suggestions once the photo has uploaded. */
-const AUTO_KEY = (mealId: string) => `daylog:suggest:${mealId}`;
-
-export function requestAutoSuggest(mealId: string): void {
-  try {
-    sessionStorage.setItem(AUTO_KEY(mealId), "1");
-  } catch {
-    // No session storage: the button still works.
-  }
-}
-
-function takeAutoSuggest(mealId: string): boolean {
-  try {
-    const set = sessionStorage.getItem(AUTO_KEY(mealId)) === "1";
-    if (set) sessionStorage.removeItem(AUTO_KEY(mealId));
-    return set;
-  } catch {
-    return false;
-  }
-}
+import { takeAutoSuggest } from "./auto-suggest";
 
 type Row = ReviewSuggestion & { key: string; kcalText: string; proteinText: string };
 

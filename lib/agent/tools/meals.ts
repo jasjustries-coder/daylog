@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { formatTime24, MEAL_TYPES, mealTypeForHour, SCALES } from "@/lib/meals";
 import { saveOffFood } from "@/lib/services/food-search";
 import { foods } from "@/lib/services/libraries";

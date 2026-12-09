@@ -1,4 +1,5 @@
 import { z } from "zod";
+import "@/lib/zod-config";
 import { WORKOUT_TYPES } from "./settings";
 
 /** Zod schemas for gym attendance and workout logging (FR-GYM-1/2/3/8). Shared by forms and services. */

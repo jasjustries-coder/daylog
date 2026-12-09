@@ -1,4 +1,3 @@
-import { z } from "zod";
 import { localDateFor, type DaySettings } from "./day";
 
 /**
@@ -15,14 +14,6 @@ import { localDateFor, type DaySettings } from "./day";
 
 /** Sent with every logging server action. `replay` marks a queued replay: only then are `at` and the id check used. */
 export type OpMeta = { id?: string; at?: string; replay?: boolean };
-
-export const opMetaSchema = z
-  .object({
-    id: z.uuid().optional(),
-    at: z.iso.datetime({ offset: true }).optional(),
-    replay: z.boolean().optional(),
-  })
-  .strict();
 
 export type QueuedOp = {
   /** Idempotency key, and the id of the row a create makes. */

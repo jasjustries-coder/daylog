@@ -1,8 +1,9 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { afterLoadIdle } from "@/lib/deferred";
 import { cn } from "@/lib/utils";
 import { isActive, NAV_ITEMS } from "./nav-items";
 
@@ -11,6 +12,10 @@ import { isActive, NAV_ITEMS } from "./nav-items";
  * and a labelled left sidebar from 1024px.
  */
 export function AppNav({ moreBadge }: { moreBadge?: ReactNode }) {
+  const router = useRouter();
+  // The tabs are prefetched once the page has painted, instead of the moment they are visible, so the prefetches
+  // never delay the page's own streamed content (PRD §7 Performance).
+  useEffect(() => afterLoadIdle(() => NAV_ITEMS.forEach(({ href }) => router.prefetch(href))), [router]);
   return <NavShell pathname={usePathname()} moreBadge={moreBadge} />;
 }
 
@@ -37,6 +42,7 @@ export function NavShell({ pathname, moreBadge }: { pathname: string | null; mor
             <li key={href}>
               <Link
                 href={href}
+                prefetch={false}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium text-muted-foreground transition-colors",

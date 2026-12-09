@@ -124,7 +124,7 @@ export function MonthCalendar({
                   data-match={matches ? String(matched) : undefined}
                 >
                   {isFuture ? (
-                    <span className={cn(base, "bg-transparent text-muted-foreground/60")} aria-label={label}>
+                    <span className={cn(base, "bg-transparent font-normal text-muted-foreground")} aria-label={label}>
                       {dayNo}
                     </span>
                   ) : (

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { dayMetricsSchema } from "@/lib/schemas/day-entry";
 import type { Tables } from "@/lib/supabase/database.types";
 import type { ServiceContext } from "./context";

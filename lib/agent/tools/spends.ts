@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { spendCategories } from "@/lib/services/libraries";
 import { fail, ok, type Result } from "@/lib/services/result";
 import { createSpend, listSpends } from "@/lib/services/spends";

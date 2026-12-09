@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import type { WorkoutType } from "@/lib/calories";
 import { formatTime24 } from "@/lib/meals";
 import { WORKOUT_TYPES } from "@/lib/schemas/settings";

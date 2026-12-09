@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { TRACKER_TEXT_MAX, type TrackerType } from "@/lib/trackers";
 import { getDay } from "@/lib/services/days";
 import { listTrackers, listTrackerValues, setTrackerValue } from "@/lib/services/trackers";

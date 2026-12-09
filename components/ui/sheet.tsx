@@ -1,104 +1,49 @@
 "use client";
 
-import * as React from "react";
-import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
-import { cn } from "cn";
+import { useEffect, useState, type ComponentProps, type ComponentType } from "react";
+import { loadSheetImpl, sheetImpl, type SheetImpl } from "@/lib/deferred";
 
-import { Button } from "@/components/ui/button";
-import { XIcon } from "lucide-react";
-
-function Sheet({ ...props }: SheetPrimitive.Root.Props) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />;
+/**
+ * Bottom/side sheets, loaded on demand: the dialog code (base-ui Dialog, sheet-impl.tsx) ships only once a sheet
+ * first opens, or when the page goes idle (`preloadDeferred`), instead of with every page (PRD §7: Today client
+ * JS ≤ 200 KB gzipped). Every sheet in the app is controlled through `open`, so nothing renders before then.
+ */
+function Sheet(props: ComponentProps<SheetImpl["Sheet"]>) {
+  const [opened, setOpened] = useState(!!props.open);
+  if (props.open && !opened) setOpened(true);
+  const [impl, setImpl] = useState(sheetImpl);
+  useEffect(() => {
+    if (!opened || impl) return;
+    let live = true;
+    loadSheetImpl().then(
+      (m) => live && setImpl(m),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [opened, impl]);
+  const loaded = impl ?? sheetImpl();
+  if (!opened || !loaded) return null;
+  return <loaded.Sheet {...props} />;
 }
 
-function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {
-  return <SheetPrimitive.Trigger data-slot="sheet-trigger" {...props} />;
+// The parts below only render inside an opened <Sheet>, so the implementation is loaded by then.
+function part<K extends Exclude<keyof SheetImpl, "Sheet">>(name: K) {
+  function Part(props: ComponentProps<SheetImpl[K]>) {
+    const Impl = sheetImpl()![name] as unknown as ComponentType<ComponentProps<SheetImpl[K]>>;
+    return <Impl {...props} />;
+  }
+  Part.displayName = name;
+  return Part;
 }
 
-function SheetClose({ ...props }: SheetPrimitive.Close.Props) {
-  return <SheetPrimitive.Close data-slot="sheet-close" {...props} />;
-}
-
-function SheetPortal({ ...props }: SheetPrimitive.Portal.Props) {
-  return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />;
-}
-
-function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
-  return (
-    <SheetPrimitive.Backdrop
-      data-slot="sheet-overlay"
-      className={cn(
-        "fixed inset-0 z-50 bg-black/10 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0 supports-backdrop-filter:backdrop-blur-xs",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-function SheetContent({
-  className,
-  children,
-  side = "right",
-  showCloseButton = true,
-  ...props
-}: SheetPrimitive.Popup.Props & {
-  side?: "top" | "right" | "bottom" | "left";
-  showCloseButton?: boolean;
-}) {
-  return (
-    <SheetPortal>
-      <SheetOverlay />
-      <SheetPrimitive.Popup
-        data-slot="sheet-content"
-        data-side={side}
-        className={cn(
-          "fixed z-50 flex flex-col gap-4 bg-popover bg-clip-padding text-sm text-popover-foreground shadow-lg transition duration-200 ease-in-out data-ending-style:opacity-0 data-starting-style:opacity-0 data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=bottom]:data-ending-style:translate-y-[2.5rem] data-[side=bottom]:data-starting-style:translate-y-[2.5rem] data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=left]:data-ending-style:translate-x-[-2.5rem] data-[side=left]:data-starting-style:translate-x-[-2.5rem] data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:border-l data-[side=right]:data-ending-style:translate-x-[2.5rem] data-[side=right]:data-starting-style:translate-x-[2.5rem] data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=top]:data-ending-style:translate-y-[-2.5rem] data-[side=top]:data-starting-style:translate-y-[-2.5rem] data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm",
-          className,
-        )}
-        {...props}
-      >
-        {children}
-        {showCloseButton && (
-          <SheetPrimitive.Close
-            data-slot="sheet-close"
-            render={<Button variant="ghost" className="absolute top-3 right-3" size="icon-sm" />}
-          >
-            <XIcon />
-            <span className="sr-only">Close</span>
-          </SheetPrimitive.Close>
-        )}
-      </SheetPrimitive.Popup>
-    </SheetPortal>
-  );
-}
-
-function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="sheet-header" className={cn("flex flex-col gap-0.5 p-4", className)} {...props} />;
-}
-
-function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="sheet-footer" className={cn("mt-auto flex flex-col gap-2 p-4", className)} {...props} />;
-}
-
-function SheetTitle({ className, ...props }: SheetPrimitive.Title.Props) {
-  return (
-    <SheetPrimitive.Title
-      data-slot="sheet-title"
-      className={cn("font-heading text-base font-medium text-foreground", className)}
-      {...props}
-    />
-  );
-}
-
-function SheetDescription({ className, ...props }: SheetPrimitive.Description.Props) {
-  return (
-    <SheetPrimitive.Description
-      data-slot="sheet-description"
-      className={cn("text-sm text-muted-foreground", className)}
-      {...props}
-    />
-  );
-}
+const SheetTrigger = part("SheetTrigger");
+const SheetClose = part("SheetClose");
+const SheetContent = part("SheetContent");
+const SheetHeader = part("SheetHeader");
+const SheetFooter = part("SheetFooter");
+const SheetTitle = part("SheetTitle");
+const SheetDescription = part("SheetDescription");
 
 export { Sheet, SheetTrigger, SheetClose, SheetContent, SheetHeader, SheetFooter, SheetTitle, SheetDescription };

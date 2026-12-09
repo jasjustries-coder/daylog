@@ -24,13 +24,13 @@ import {
   isNetworkError,
   MAX_SERVER_ATTEMPTS,
   opDate,
-  opMetaSchema,
   resetBackoff,
   resolveOpTime,
   waitingLabel,
   type QueuedOp,
   type RunOutcome,
 } from "@/lib/offline-queue";
+import { opMetaSchema } from "@/lib/schemas/offline";
 
 const IST = { timezone: "Asia/Kolkata", day_start_hour: 4 };
 let n = 0;

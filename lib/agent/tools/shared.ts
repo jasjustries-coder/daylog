@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { MET_DEFAULTS, type WorkoutType } from "@/lib/calories";
 import { addDays, isIsoDate, todayFor } from "@/lib/day";
 import { dayTimeToInstant } from "@/lib/meals";

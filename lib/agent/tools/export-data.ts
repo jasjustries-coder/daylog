@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { exportAllData } from "@/lib/services/export";
 import { ok } from "@/lib/services/result";
 import { defineTool } from "../registry";

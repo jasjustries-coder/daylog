@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { MEAL_TYPES } from "@/lib/meals";
 import { ensureDay } from "@/lib/services/days";
 import { foods } from "@/lib/services/libraries";

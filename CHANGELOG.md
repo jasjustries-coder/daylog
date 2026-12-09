@@ -44,6 +44,58 @@
   RESTORE.md explains how to move old photos out.
 - Keep-alive reads the app URL from the optional `APP_URL` Actions variable, defaulting to production.
 
+### Slice C — Lighthouse, client JS and tap targets (PRD §6 Touch/Accessibility, §7 Performance)
+
+- `pnpm lighthouse` (`scripts/lighthouse.mjs`, documented in README): clean `.next-e2e` build with the e2e env,
+  served on :3115, signed in as the local e2e owner, mobile preset with default simulated throttling. Prints
+  performance, accessibility, best practices, LCP/TBT/CLS and the gzipped JS each page's HTML loads; `--runs`,
+  `--pages`, `--scheme=dark`, `--skip-build`; exit 1 below target. Local only, not in CI (scores follow the
+  machine). New dev dependencies `lighthouse` and `chrome-launcher`.
+- Scores, mobile, light theme (perf / a11y / best practices). Before = base commit 5fb12b3; after = median of 3.
+
+  | Page         | Before           | After           | After, dark theme |
+  | ------------ | ---------------- | --------------- | ----------------- |
+  | `/` Today    | 83 / 100 / 96    | 91 / 100 / 100  | 93 / 100 / 100    |
+  | `/plan`      | 100 / 96 / 96    | 100 / 100 / 100 | 100 / 100 / 100   |
+  | `/history`   | 100 / 97 / 96    | 100 / 100 / 100 | 100 / 100 / 100   |
+  | `/insights`  | 99 / 95 / 96     | 100 / 100 / 100 | 100 / 100 / 100   |
+  | `/meal/<id>` | 89–100 / 96 / 96 | 94 / 100 / 100  | 95 / 100 / 100    |
+  | `/settings`  | 100 / 100 / 96   | 100 / 100 / 100 | 100 / 100 / 100   |
+  | `/login`     | 100 / 100 / 100  | 100 / 100 / 100 | 100 / 100 / 100   |
+
+- Today client JS (gzipped, as transferred): 354.8 KB → 229.7 KB (build stats: 215 KB gzip -9, 187 KB brotli as
+  Vercel serves it). Still over the 200 KB gzip budget: React DOM + the Next runtime alone are ~164 KB (`/login`),
+  leaving ~36 KB for Today's own code, which is ~66 KB (task list and offline actions, meal strip, gym card, the
+  offline queue).
+- What moved: zod no longer reaches the client from the shared layout (`opMetaSchema` moved to
+  `lib/schemas/offline.ts`); Today's forms (task, metrics, spend) load their schemas on submit; the browser
+  Supabase client loads on demand (photo uploads, offline session read); the sheet/dialog code
+  (`components/ui/sheet.tsx` → `sheet-impl.tsx`) loads when a sheet first opens; `requestAutoSuggest` split from
+  the photo-suggestions UI; `WORKOUT_TYPES` moved to `lib/calories.ts`. `lib/deferred.ts` preloads all of these
+  2 s after the load event when idle, so a tap doesn't wait and the service worker caches them before going offline.
+- LCP: Today's and a meal's content stream in behind Suspense (React reveals them ~300 ms after the shell), so
+  anything fetched before then counts toward the simulated LCP. The nav tabs now prefetch after load (instead of on
+  sight), and the deleted-photo sweep runs after load. Geist Mono is no longer preloaded (timer, charts and tokens
+  only).
+- Best practices: zod's JIT probe (`new Function`) was reported as a CSP violation on every signed-in page. Every
+  schema module imports `lib/zod-config.ts` (`z.config({ jitless: true })`) first.
+- Accessibility: light `--muted-foreground` oklch(0.556) → oklch(0.5) and `--destructive` → red-700 (WCAG AA on
+  tinted and muted backgrounds); History future days no longer dimmed to 60%; Insights panel titles are `h2`s.
+- Tap targets: Plan timeline rows are 44 px on touch screens (`pointer: coarse`) and stay 32 px with a mouse, set in
+  CSS (`--slot-px`) so the first paint is right. Desktop drag/resize unchanged (mouse only, 32 px rows).
+  `planning.spec.ts` checks the slot and block heights per viewport (44 px on iPhone, Pixel, iPad; 32 px desktop).
+- Tests: unit `tests/unit/lazy.test.ts`; full Playwright suite 217 passed on all four viewports.
+
+#### Assumptions
+
+- The Today JS budget is reported, not met: the remaining Today code is the sections themselves; loading them
+  lazily too would delay what the screen shows first. Production (brotli) is ~187 KB.
+- Lighthouse scores are from a MacBook; a phone check stays part of the phase.
+- `.next-e2e` builds can reuse stale CSS from Turbopack's cache after a `globals.css` edit; `pnpm lighthouse` always
+  builds clean. Playwright's `pnpm build` still reuses the cache (delete `.next-e2e` after CSS token changes).
+- `label-content-name-mismatch` (unscored) on Today task rows and Plan blocks is left as is: their names start
+  with the action ("Open …") or add the time, and e2e selectors use those names.
+
 ### Slice B — Export, restore and usage meter (FR-SET-3, FR-SET-4, FR-SET-5)
 
 - Settings → **Data** (`/settings/data`):

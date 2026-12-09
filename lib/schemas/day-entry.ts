@@ -1,4 +1,5 @@
 import { z } from "zod";
+import "@/lib/zod-config";
 
 /** Zod schemas for body metrics (FR-HAB-1), habit checks and the Day view edit mode. Client-safe. */
 
