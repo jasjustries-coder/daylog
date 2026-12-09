@@ -3,13 +3,20 @@ import {
   buildGeminiRequest,
   dailyLimit,
   DEFAULT_DAILY_LIMIT,
+  formatPortion,
   geminiUrl,
+  gramsIn,
   isUnreadable,
   itemNameFor,
   matchMyFood,
   messageForStatus,
   normalizeFoodName,
   parseGeminiResponse,
+  parsePortionHint,
+  PHOTO_AI_PROMPT,
+  PORTION_UNITS,
+  portionHintSchema,
+  scaleFood,
   toReviewList,
   usageDay,
   type PhotoSuggestion,
@@ -36,6 +43,29 @@ describe("Gemini request", () => {
     expect((parts[0] as { text: string }).text).toMatch(/roti/);
     expect(parts[1]).toEqual({ inlineData: { mimeType: "image/webp", data: "AAAA" } });
     expect(body.generationConfig.responseMimeType).toBe("application/json");
+  });
+
+  it("adds a portion hint to the prompt as the whole plate, with Indian units", () => {
+    const text = (hint?: Parameters<typeof buildGeminiRequest>[1]) =>
+      (buildGeminiRequest({ base64: "AAAA", mimeType: "image/webp" }, hint).contents[0]!.parts[0] as { text: string })
+        .text;
+    expect(text()).toBe(PHOTO_AI_PROMPT);
+    expect(text(null)).toBe(PHOTO_AI_PROMPT);
+    const hinted = text({ amount: 60, unit: "g" });
+    expect(hinted.startsWith(PHOTO_AI_PROMPT)).toBe(true);
+    expect(hinted).toContain("The whole plate is 60 g.");
+    expect(hinted).toContain("exactly this amount");
+    expect(hinted).toContain("1 katori ≈ 150 ml, 1 cup ≈ 240 ml, 1 tbsp ≈ 15 ml");
+    expect(text({ amount: 1.5, unit: "katori" })).toContain("The whole plate is 1.5 katoris.");
+    expect(text({ amount: 1, unit: "plate" })).toContain("The whole plate is 1 plate.");
+  });
+
+  it("formats portions with plurals", () => {
+    expect(formatPortion({ amount: 60, unit: "g" })).toBe("60 g");
+    expect(formatPortion({ amount: 1, unit: "piece" })).toBe("1 piece");
+    expect(formatPortion({ amount: 2, unit: "piece" })).toBe("2 pieces");
+    expect(formatPortion({ amount: 0.5, unit: "cup" })).toBe("0.5 cups");
+    expect(formatPortion({ amount: 2, unit: "tbsp" })).toBe("2 tbsp");
   });
 
   it("builds the generateContent URL from a configurable base", () => {
@@ -138,10 +168,91 @@ describe("My Foods matching", () => {
     expect(itemNameFor({ name: "x".repeat(75), portion: "2 bowls" })).toBe("x".repeat(75));
   });
 
+  it("with a portion hint, keeps the estimate unless a gram hint meets a gram serving, then scales", () => {
+    const withGrams = [
+      ...foods,
+      { id: "e", name: "Chicken breast", kcal: 165, protein_g: 31, carbs_g: 0, fat_g: 3.6, serving_desc: "100 g" },
+      { id: "f", name: "Paneer", kcal: 330, protein_g: 22, carbs_g: null, fat_g: 26, serving_desc: "1 bowl (125 g)" },
+    ];
+    const chicken = item({ name: "Grilled chicken breast", portion: "1 breast", kcal: 220, protein_g: 46 });
+
+    // One item, 60 g: My Foods 100 g values × 0.6; the portion is the hint; saved as a custom item.
+    const [scaled] = toReviewList([chicken], withGrams, { amount: 60, unit: "g" });
+    expect(scaled).toMatchObject({
+      name: "Chicken breast",
+      portion: "60 g",
+      kcal: 99,
+      protein_g: 18.6,
+      carbs_g: 0,
+      fat_g: 2.2,
+      food_id: null,
+      scaled_from_food_id: "e",
+    });
+
+    // Several items: each item's own gram portion is used; items without grams keep the estimate.
+    const many = toReviewList(
+      [item({ name: "Paneer", portion: "50 g", kcal: 140 }), item({ name: "Dal", portion: "1 katori" })],
+      withGrams,
+      { amount: 200, unit: "g" },
+    );
+    expect(many[0]).toMatchObject({ kcal: 132, protein_g: 8.8, carbs_g: null, fat_g: 10.4, scaled_from_food_id: "f" });
+    expect(many[1]).toMatchObject({ name: "Dal", kcal: 150, portion: "1 katori", food_id: null });
+
+    // A non-gram hint or a non-gram serving: Gemini's numbers for the given amount win.
+    const [katori] = toReviewList([item({ name: "Dal" })], withGrams, { amount: 1, unit: "katori" });
+    expect(katori).toMatchObject({ name: "Dal", kcal: 150, portion: "1 katori", food_id: null });
+    const [rice] = toReviewList([item({ name: "Jeera rice", kcal: 120 })], withGrams, { amount: 80, unit: "g" });
+    expect(rice).toMatchObject({ name: "Jeera rice", kcal: 120, portion: "80 g", food_id: null });
+  });
+
+  it("finds grams in serving text and scales food values", () => {
+    expect(gramsIn("100 g")).toBe(100);
+    expect(gramsIn("1 bowl (250 g)")).toBe(250);
+    expect(gramsIn("60gm")).toBe(60);
+    expect(gramsIn("1,5 grams")).toBe(1.5);
+    expect(gramsIn("1 katori")).toBeNull();
+    expect(gramsIn("1 kg")).toBeNull();
+    expect(gramsIn("5 mg")).toBeNull();
+    expect(gramsIn(null)).toBeNull();
+    expect(scaleFood({ kcal: 165, protein_g: 31, carbs_g: null, fat_g: 3.6 }, 0.6)).toEqual({
+      kcal: 99,
+      protein_g: 18.6,
+      carbs_g: null,
+      fat_g: 2.2,
+    });
+  });
+
   it("treats an empty or all-unsure answer as unreadable", () => {
     expect(isUnreadable([])).toBe(true);
     expect(isUnreadable([item({ confidence: 0.1 }), item({ confidence: 0.2 })])).toBe(true);
     expect(isUnreadable([item({ confidence: 0.1 }), item({ confidence: 0.6 })])).toBe(false);
+  });
+});
+
+describe("portion hint schema", () => {
+  it("accepts 0 < amount ≤ 5000 in a known unit", () => {
+    expect(portionHintSchema.safeParse({ amount: 60, unit: "g" }).success).toBe(true);
+    expect(portionHintSchema.safeParse({ amount: 5000, unit: "ml" }).success).toBe(true);
+    expect(portionHintSchema.safeParse({ amount: 0.5, unit: "katori" }).success).toBe(true);
+    for (const u of PORTION_UNITS) expect(portionHintSchema.safeParse({ amount: 1, unit: u }).success).toBe(true);
+    expect(portionHintSchema.safeParse({ amount: 0, unit: "g" }).success).toBe(false);
+    expect(portionHintSchema.safeParse({ amount: -5, unit: "g" }).success).toBe(false);
+    expect(portionHintSchema.safeParse({ amount: 5000.1, unit: "g" }).success).toBe(false);
+    expect(portionHintSchema.safeParse({ amount: Number.NaN, unit: "g" }).success).toBe(false);
+    expect(portionHintSchema.safeParse({ amount: "60", unit: "g" }).success).toBe(false);
+    expect(portionHintSchema.safeParse({ amount: 60, unit: "kg" }).success).toBe(false);
+    expect(portionHintSchema.safeParse({ amount: 60 }).success).toBe(false);
+  });
+
+  it("reads the form: empty → no hint, bad → undefined, decimal comma ok", () => {
+    expect(parsePortionHint("", "g")).toBeNull();
+    expect(parsePortionHint("  ", "katori")).toBeNull();
+    expect(parsePortionHint("60", "g")).toEqual({ amount: 60, unit: "g" });
+    expect(parsePortionHint("1,5", "cup")).toEqual({ amount: 1.5, unit: "cup" });
+    expect(parsePortionHint("0", "g")).toBeUndefined();
+    expect(parsePortionHint("abc", "g")).toBeUndefined();
+    expect(parsePortionHint("6000", "g")).toBeUndefined();
+    expect(parsePortionHint("60", "oz")).toBeUndefined();
   });
 });
 

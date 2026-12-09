@@ -32,13 +32,70 @@ export const PHOTO_AI_PROMPT = [
   '"carbs_g":number,"fat_g":number,"confidence":number}]}',
 ].join(" ");
 
+// ---------------------------------------------------------------------------------------------- portion hint
+
+/** Units for the optional "How much?" hint: metric plus Indian household measures. */
+export const PORTION_UNITS = ["g", "ml", "piece", "katori", "cup", "tbsp", "plate"] as const;
+export type PortionUnit = (typeof PORTION_UNITS)[number];
+export const MAX_PORTION_AMOUNT = 5000;
+
+/** Amount 0 < x ≤ 5000 in one of the units; the total on the plate, not per item. */
+export const portionAmountSchema = z
+  .number({ error: "Enter the amount as a number." })
+  .finite()
+  .gt(0, "The amount must be more than 0.")
+  .max(MAX_PORTION_AMOUNT, `The amount can be at most ${MAX_PORTION_AMOUNT}.`);
+export const portionUnitSchema = z.enum(PORTION_UNITS, { error: "Pick g, ml, piece, katori, cup, tbsp or plate." });
+export const portionHintSchema = z.object({ amount: portionAmountSchema, unit: portionUnitSchema });
+export type PortionHint = z.infer<typeof portionHintSchema>;
+
+const PLURAL: Record<PortionUnit, string> = {
+  g: "g",
+  ml: "ml",
+  piece: "pieces",
+  katori: "katoris",
+  cup: "cups",
+  tbsp: "tbsp",
+  plate: "plates",
+};
+
+/** The hint from the form: empty amount → no hint (null); a bad amount or unit → undefined. */
+export function parsePortionHint(amountText: string, unit: string): PortionHint | null | undefined {
+  const text = amountText.trim().replace(",", ".");
+  if (text === "") return null;
+  const parsed = portionHintSchema.safeParse({ amount: Number(text), unit });
+  return parsed.success ? parsed.data : undefined;
+}
+
+/** "60 g", "250 ml", "2 pieces", "1 katori", "1.5 cups". */
+export function formatPortion({ amount, unit }: PortionHint): string {
+  const n = Math.round(amount * 100) / 100;
+  return `${n} ${n === 1 ? unit : PLURAL[unit]}`;
+}
+
+/** The prompt sentences for a hint: the whole plate is this amount, so the estimates are for exactly that. */
+export function portionHintPrompt(hint: PortionHint): string {
+  const total = formatPortion(hint);
+  return [
+    `The whole plate is ${total}.`,
+    `Estimate kcal, protein_g, carbs_g and fat_g for exactly this amount, split across the items you see;`,
+    `the item portions add up to ${total}, each written in ${PLURAL[hint.unit]}.`,
+    "Indian units: 1 katori ≈ 150 ml, 1 cup ≈ 240 ml, 1 tbsp ≈ 15 ml, 1 plate = a typical full Indian thali/plate.",
+  ].join(" ");
+}
+
+/** Prompt text: the base prompt plus the hint, when there is one. */
+export function photoAiPrompt(hint?: PortionHint | null): string {
+  return hint ? `${PHOTO_AI_PROMPT} ${portionHintPrompt(hint)}` : PHOTO_AI_PROMPT;
+}
+
 /** Body of a `models/{model}:generateContent` call with one inline image and a JSON answer. */
-export function buildGeminiRequest(image: { base64: string; mimeType: string }) {
+export function buildGeminiRequest(image: { base64: string; mimeType: string }, hint?: PortionHint | null) {
   return {
     contents: [
       {
         role: "user",
-        parts: [{ text: PHOTO_AI_PROMPT }, { inlineData: { mimeType: image.mimeType, data: image.base64 } }],
+        parts: [{ text: photoAiPrompt(hint) }, { inlineData: { mimeType: image.mimeType, data: image.base64 } }],
       },
     ],
     generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
@@ -180,28 +237,82 @@ export function matchMyFood<F extends FoodLike>(name: string, foods: readonly F[
 }
 
 export type ReviewSuggestion = PhotoSuggestion & {
-  /** My Foods entry the suggestion matched; its values replace the estimate. */
+  /** My Foods entry whose values are used unchanged; it is logged as a ×1 copy. */
   food_id: string | null;
+  /** My Foods entry whose values were scaled for a gram hint; the item is then saved as a custom item. */
+  scaled_from_food_id: string | null;
   /** Ticked by default unless the model was unsure. */
   selected: boolean;
 };
 
-/** Suggestions ready for the review list: My Foods values where a name matches, low confidence unticked. */
-export function toReviewList(items: PhotoSuggestion[], foods: readonly FoodLike[]): ReviewSuggestion[] {
-  return items.map((item) => {
+/** Grams in a text such as "100 g", "1 bowl (250 g)" or "60gm"; null when it has no gram amount. */
+export function gramsIn(text: string | null | undefined): number | null {
+  const m = /(\d+(?:[.,]\d+)?)\s*(?:g|gm|gms|gram|grams)\b/i.exec(text ?? "");
+  if (!m) return null;
+  const n = Number(m[1]!.replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** My Foods values × factor, rounded like suggestions (kcal whole, grams to 0.1). */
+export function scaleFood(
+  food: Pick<FoodLike, "kcal" | "protein_g" | "carbs_g" | "fat_g">,
+  factor: number,
+): { kcal: number; protein_g: number; carbs_g: number | null; fat_g: number | null } {
+  const by = (v: number | null) => (v == null ? null : round1(Number(v) * factor));
+  return {
+    kcal: Math.round(Number(food.kcal) * factor),
+    protein_g: round1(Number(food.protein_g) * factor),
+    carbs_g: by(food.carbs_g),
+    fat_g: by(food.fat_g),
+  };
+}
+
+/**
+ * Suggestions ready for the review list: My Foods values where a name matches, low confidence unticked.
+ *
+ * With a portion hint the estimate is for the amount the owner gave, so it wins over a My Foods serving, with one
+ * exception: a gram hint plus a My Foods serving in grams (e.g. "100 g") scales the My Foods values to the item's
+ * grams (the hint itself when there is one item, else the item's portion when Gemini wrote it in grams). With a
+ * single item and a hint, the item's portion is the hint ("60 g").
+ */
+export function toReviewList(
+  items: PhotoSuggestion[],
+  foods: readonly FoodLike[],
+  hint?: PortionHint | null,
+): ReviewSuggestion[] {
+  const single = items.length === 1;
+  return items.map((raw) => {
+    const item = hint && single ? { ...raw, portion: formatPortion(hint) } : raw;
+    const selected = item.confidence >= LOW_CONFIDENCE;
+    const estimate = { ...item, food_id: null, scaled_from_food_id: null, selected };
     const food = matchMyFood(item.name, foods);
-    const base = food
-      ? {
-          ...item,
-          name: food.name,
-          portion: food.serving_desc ?? item.portion,
-          kcal: Number(food.kcal),
-          protein_g: Number(food.protein_g),
-          carbs_g: food.carbs_g == null ? null : Number(food.carbs_g),
-          fat_g: food.fat_g == null ? null : Number(food.fat_g),
-        }
-      : item;
-    return { ...base, food_id: food?.id ?? null, selected: item.confidence >= LOW_CONFIDENCE };
+    if (!food) return estimate;
+    if (hint) {
+      const servingGrams = gramsIn(food.serving_desc);
+      const itemGrams = hint.unit === "g" ? (single ? hint.amount : gramsIn(item.portion)) : null;
+      if (!servingGrams || !itemGrams) return estimate;
+      return {
+        ...item,
+        name: food.name,
+        portion: `${round1(itemGrams)} g`,
+        ...scaleFood(food, itemGrams / servingGrams),
+        food_id: null,
+        scaled_from_food_id: food.id,
+        selected,
+      };
+    }
+    return {
+      ...item,
+      name: food.name,
+      portion: food.serving_desc ?? item.portion,
+      kcal: Number(food.kcal),
+      protein_g: Number(food.protein_g),
+      carbs_g: food.carbs_g == null ? null : Number(food.carbs_g),
+      fat_g: food.fat_g == null ? null : Number(food.fat_g),
+      food_id: food.id,
+      scaled_from_food_id: null,
+      selected,
+    };
   });
 }
 
@@ -242,6 +353,7 @@ export const PHOTO_AI_MESSAGES = {
   failed: "Could not get suggestions for this photo. Add items by hand.",
   unreadable: "Couldn't tell what's in this photo. Add items by hand.",
   noPhoto: "That photo is not available yet. Try again once it has uploaded.",
+  badHint: "Enter an amount more than 0 and at most 5000 (g, ml, piece, katori, cup, tbsp or plate).",
 } as const;
 
 /** Maps an HTTP status from Gemini to a message key. */

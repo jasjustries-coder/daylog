@@ -162,9 +162,20 @@ test("meal photo suggestions: review, edit, untick, add; nothing saved on dismis
   await expect(items.filter({ hasText: "E2E mystery chutney" })).toHaveCount(0);
   await expect(page.getByTestId("meal-total-kcal")).toHaveText("340");
 
-  // 3. The button asks again; Dismiss saves nothing.
+  // 3. The button asks again; a 60 g "How much?" hint re-estimates (the stand-in answers differently when the
+  // prompt carries it); Dismiss saves nothing.
+  const hint = page.getByTestId("portion-hint");
+  await expect(hint.getByLabel("Amount")).toHaveAttribute("inputmode", "decimal");
   await page.getByRole("button", { name: "Suggest items from photo" }).click();
   await expect(rows).toHaveCount(3);
+  await hint.getByLabel("Amount").fill("60");
+  await expect(hint.getByLabel("Unit")).toHaveValue("g");
+  await page.getByRole("button", { name: "Re-estimate" }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first().getByLabel("Item name")).toHaveValue("E2E hintgrill tikka");
+  await expect(page.getByLabel("E2E hintgrill tikka kcal")).toHaveValue("99");
+  await expect(rows.first()).toContainText("60 g");
+  await expectNoHorizontalScroll(page);
   await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(rows).toHaveCount(0);
   await page.reload();

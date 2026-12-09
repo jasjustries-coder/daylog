@@ -23,10 +23,10 @@ export async function setPhotoCaptionAction(id: string, caption: string | null) 
   return result;
 }
 
-/** A read: asks Gemini for a review list. Nothing is saved. */
-export async function suggestMealItemsAction(photoId: string) {
+/** A read: asks Gemini for a review list, optionally for a given total amount. Nothing is saved. */
+export async function suggestMealItemsAction(photoId: string, hint?: { amount: number; unit: string } | null) {
   const ctx = await getUserContext();
-  return photoAi.suggestMealItems(ctx, photoId);
+  return photoAi.suggestMealItems(ctx, photoId, hint);
 }
 
 /** Adds the suggestions the owner kept. */
