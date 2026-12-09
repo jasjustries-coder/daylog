@@ -1,0 +1,252 @@
+name: Backup
+
+# Weekly database dump + Storage manifest, and a weekly copy of new photos, committed to the
+# private repo jasjustries-coder/daylog-backups. Every weekly folder is kept (owner: full history from the start). Restore steps: docs/RESTORE.md.
+#
+# Secrets (repo → Settings → Secrets and variables → Actions):
+#   SUPABASE_DB_URL            session pooler connection string (port 5432, user postgres.<ref>)
+#   NEXT_PUBLIC_SUPABASE_URL   https://<ref>.supabase.co
+#   SUPABASE_SERVICE_ROLE_KEY  secret key (reads the private photos bucket)
+#   BACKUP_DEPLOY_KEY          private half of a deploy key with write access on daylog-backups
+
+on:
+  schedule:
+    - cron: "30 20 * * 6" # weekly: Sunday 02:00 IST (database, then new photos)
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Which backup to run
+        type: choice
+        options: [weekly, photos, both]
+        default: both
+
+permissions:
+  contents: read
+
+# Both jobs push to the same repo: never run two backups at once, never cancel one midway.
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+env:
+  BACKUP_REPO: jasjustries-coder/daylog-backups
+  # GitHub rejects files over 100 MB; warn well before that.
+  WARN_FILE_MB: 80
+  MAX_PHOTO_BYTES: 52428800 # skip single photos over 50 MB
+  WARN_REPO_MB: 800
+
+jobs:
+  weekly:
+    name: Weekly database dump
+    if: github.event.schedule == '30 20 * * 6' || (github.event_name == 'workflow_dispatch' && inputs.run != 'photos')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: app
+          persist-credentials: false
+
+      - name: Check secrets and mask derived values
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          DEPLOY_KEY: ${{ secrets.BACKUP_DEPLOY_KEY }}
+        run: |
+          missing=""
+          [ -n "$SUPABASE_DB_URL" ] || missing="$missing SUPABASE_DB_URL"
+          [ -n "$SUPABASE_URL" ] || missing="$missing NEXT_PUBLIC_SUPABASE_URL"
+          [ -n "$SERVICE_KEY" ] || missing="$missing SUPABASE_SERVICE_ROLE_KEY"
+          [ -n "$DEPLOY_KEY" ] || missing="$missing BACKUP_DEPLOY_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing secrets:$missing (see docs/RESTORE.md, 'Backup setup')"
+            exit 1
+          fi
+          # The whole URL is masked as a secret; also mask the password on its own (raw and decoded).
+          node -e '
+            const u = new URL(process.env.SUPABASE_DB_URL);
+            for (const v of [u.password, decodeURIComponent(u.password)]) if (v) console.log("::add-mask::" + v);
+          '
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install the Postgres client matching the server
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          command -v psql >/dev/null || sudo apt-get install -y -qq postgresql-client >/dev/null
+          major=$(psql "$SUPABASE_DB_URL" -Atc "select current_setting('server_version_num')::int / 10000")
+          echo "Server major version: $major"
+          sudo apt-get install -y -qq "postgresql-client-$major" >/dev/null
+          echo "/usr/lib/postgresql/$major/bin" >> "$GITHUB_PATH"
+
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.BACKUP_REPO }}
+          ssh-key: ${{ secrets.BACKUP_DEPLOY_KEY }}
+          path: backups
+          fetch-depth: 1
+
+      - name: Dump database and Storage manifest
+        id: dump
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          pg_dump --version
+          day=$(TZ=Asia/Kolkata date +%F)
+          dir="backups/weekly/$day"
+          rm -rf "$dir" && mkdir -p "$dir"
+          # App schemas, schema + data (custom format is compressed; -Z 9 = smallest).
+          pg_dump "$SUPABASE_DB_URL" -Fc -Z 9 --no-owner \
+            -n public -n private -n supabase_migrations -f "$dir/daylog.dump"
+          # The login account (profiles and every row reference auth.users), data only.
+          pg_dump "$SUPABASE_DB_URL" -Fc -Z 9 --no-owner --data-only \
+            -t auth.users -t auth.identities -f "$dir/auth.dump"
+          # Readable schema for diffs and for a restore without the repo migrations.
+          pg_dump "$SUPABASE_DB_URL" --schema-only --no-owner -n public -n private -f "$dir/schema.sql"
+          psql "$SUPABASE_DB_URL" -At -v ON_ERROR_STOP=1 -f app/scripts/backup/row-counts.sql > "$dir/row-counts.txt"
+          node app/scripts/backup/storage.mjs manifest "$dir/storage-manifest.json"
+          # Prove the dumps are readable before keeping them.
+          pg_restore --list "$dir/daylog.dump" > /dev/null
+          pg_restore --list "$dir/auth.dump" > /dev/null
+          [ -s "$dir/row-counts.txt" ] || { echo "::error::row-counts.txt is empty"; exit 1; }
+          {
+            echo "dumped_at=$(date -u +%FT%TZ)"
+            echo "pg_dump=$(pg_dump --version)"
+            echo "source_commit=$GITHUB_SHA"
+          } > "$dir/README.txt"
+          echo "day=$day" >> "$GITHUB_OUTPUT"
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+      - name: Check file sizes
+        env:
+          DIR: ${{ steps.dump.outputs.dir }}
+        run: |
+          {
+            echo "### Weekly backup ${{ steps.dump.outputs.day }}"
+            echo
+            echo "| File | Size |"
+            echo "| --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for f in "$DIR"/*; do
+            bytes=$(stat -c %s "$f")
+            mb=$(( bytes / 1048576 ))
+            echo "| $(basename "$f") | $(numfmt --to=iec "$bytes") |" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$mb" -ge 100 ]; then
+              echo "::error file=$f::$(basename "$f") is ${mb} MB, over GitHub's 100 MB file limit"
+              exit 1
+            elif [ "$mb" -ge "$WARN_FILE_MB" ]; then
+              echo "::warning::$(basename "$f") is ${mb} MB, close to GitHub's 100 MB file limit"
+            fi
+          done
+          echo >> "$GITHUB_STEP_SUMMARY"
+          echo "Tables: $(wc -l < "$DIR/row-counts.txt"), photos: $(node -p 'require(process.argv[1]).count' "$DIR/storage-manifest.json")" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit and push (all weekly folders are kept)
+        working-directory: backups
+        env:
+          DAY: ${{ steps.dump.outputs.day }}
+        run: |
+          git config user.name "daylog-backup"
+          git config user.email "daylog-backup@users.noreply.github.com"
+          git add -A weekly
+          if git diff --cached --quiet; then
+            echo "::error::Nothing to commit: the backup produced no changes"
+            exit 1
+          fi
+          git commit -qm "weekly backup $DAY"
+          git push -q origin HEAD
+
+      - name: Report failure
+        if: failure()
+        run: echo "### Weekly backup FAILED — check the log above; the last good backup is unchanged." >> "$GITHUB_STEP_SUMMARY"
+
+  photos:
+    name: Weekly photo backup
+    # After `weekly` when both run (they push to the same repo); a skipped or failed weekly does not stop it.
+    needs: [weekly]
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run != 'weekly')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check secrets
+        env:
+          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          DEPLOY_KEY: ${{ secrets.BACKUP_DEPLOY_KEY }}
+        run: |
+          missing=""
+          [ -n "$SUPABASE_URL" ] || missing="$missing NEXT_PUBLIC_SUPABASE_URL"
+          [ -n "$SERVICE_KEY" ] || missing="$missing SUPABASE_SERVICE_ROLE_KEY"
+          [ -n "$DEPLOY_KEY" ] || missing="$missing BACKUP_DEPLOY_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing secrets:$missing (see docs/RESTORE.md, 'Backup setup')"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          path: app
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ env.BACKUP_REPO }}
+          ssh-key: ${{ secrets.BACKUP_DEPLOY_KEY }}
+          path: backups
+          # Full history so the repo size check below is real.
+          fetch-depth: 0
+
+      - name: Download photos changed since the last run
+        env:
+          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          mkdir -p backups/photos
+          since=$(cat backups/photos/last_run.txt 2>/dev/null || echo "1970-01-01T00:00:00Z")
+          started=$(date -u +%FT%TZ)
+          echo "Photos changed since $since"
+          node app/scripts/backup/storage.mjs download backups/photos \
+            --since "$since" --max-bytes "$MAX_PHOTO_BYTES" --report "$RUNNER_TEMP/photos.json"
+          node app/scripts/backup/storage.mjs manifest backups/photos/manifest.json
+          # Only after every download succeeded: the next run starts from here.
+          echo "$started" > backups/photos/last_run.txt
+
+      - name: Commit and push
+        working-directory: backups
+        run: |
+          git config user.name "daylog-backup"
+          git config user.email "daylog-backup@users.noreply.github.com"
+          git add -A photos
+          git commit -qm "photo backup $(TZ=Asia/Kolkata date +%F)"
+          git push -q origin HEAD
+
+      - name: Check backup repo size
+        working-directory: backups
+        run: |
+          kb=$(git count-objects -v | awk '/^size-pack:/ {print $2}')
+          mb=$(( kb / 1024 ))
+          echo "Backup repo pack size: ${mb} MB" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$mb" -gt "$WARN_REPO_MB" ]; then
+            echo "::warning::daylog-backups is ${mb} MB (over ${WARN_REPO_MB} MB). GitHub suggests repos stay under 1 GB: move old photos to a release asset or prune history (docs/RESTORE.md)."
+            echo "**Warning:** the backup repo is over ${WARN_REPO_MB} MB. See docs/RESTORE.md, 'When the backup repo gets big'." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Report failure
+        if: failure()
+        run: echo "### Photo backup FAILED — last_run.txt was not moved, so the next run retries these photos." >> "$GITHUB_STEP_SUMMARY"

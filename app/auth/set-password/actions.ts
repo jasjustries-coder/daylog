@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import "@/lib/zod-config";
 import { createClient } from "@/lib/supabase/server";
 
 export type SetPasswordState = { error?: string };

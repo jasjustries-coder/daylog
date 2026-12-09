@@ -1,4 +1,5 @@
 import { z } from "zod";
+import "@/lib/zod-config";
 
 /** Zod schemas for tasks, time entries, reflection and notes (client forms and services). No server imports. */
 

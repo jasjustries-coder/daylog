@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { afterLoadIdle } from "@/lib/deferred";
 import { cn } from "@/lib/utils";
 import { isActive, NAV_ITEMS } from "./nav-items";
 
@@ -9,11 +11,16 @@ import { isActive, NAV_ITEMS } from "./nav-items";
  * One nav, three layouts (PRD §6): bottom tab bar under 640px, a navigation rail from 640px,
  * and a labelled left sidebar from 1024px.
  */
-export function AppNav() {
-  return <NavShell pathname={usePathname()} />;
+export function AppNav({ moreBadge }: { moreBadge?: ReactNode }) {
+  const router = useRouter();
+  // The tabs are prefetched once the page has painted, instead of the moment they are visible, so the prefetches
+  // never delay the page's own streamed content (PRD §7 Performance).
+  useEffect(() => afterLoadIdle(() => NAV_ITEMS.forEach(({ href }) => router.prefetch(href))), [router]);
+  return <NavShell pathname={usePathname()} moreBadge={moreBadge} />;
 }
 
-export function NavShell({ pathname }: { pathname: string | null }) {
+/** `moreBadge` sits on the More icon (the usage warning dot, FR-SET-5). */
+export function NavShell({ pathname, moreBadge }: { pathname: string | null; moreBadge?: ReactNode }) {
   return (
     <nav
       aria-label="Main"
@@ -35,6 +42,7 @@ export function NavShell({ pathname }: { pathname: string | null }) {
             <li key={href}>
               <Link
                 href={href}
+                prefetch={false}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium text-muted-foreground transition-colors",
@@ -43,7 +51,10 @@ export function NavShell({ pathname }: { pathname: string | null }) {
                   active && "text-primary hover:text-primary sm:bg-primary/10",
                 )}
               >
-                <Icon className="size-6 lg:size-5" aria-hidden />
+                <span className="relative">
+                  <Icon className="size-6 lg:size-5" aria-hidden />
+                  {href === "/settings" && moreBadge}
+                </span>
                 <span>{label}</span>
               </Link>
             </li>

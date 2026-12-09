@@ -1,4 +1,5 @@
 import { z } from "zod";
+import "@/lib/zod-config";
 
 /** Zod schemas for workout templates (FR-GYM-5). Shared by forms and services. */
 

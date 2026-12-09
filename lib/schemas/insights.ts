@@ -1,4 +1,5 @@
 import { z } from "zod";
+import "@/lib/zod-config";
 import { isIsoDate } from "@/lib/day";
 import { daysBetween, MAX_RANGE_DAYS } from "@/lib/insights";
 

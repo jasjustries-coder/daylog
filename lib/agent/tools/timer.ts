@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { fail, ok } from "@/lib/services/result";
 import { getTask } from "@/lib/services/tasks";
 import { getRunningTimer, startTimer, stopTimer } from "@/lib/services/time-entries";

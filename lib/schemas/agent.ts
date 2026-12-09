@@ -1,4 +1,5 @@
 import { z } from "zod";
+import "@/lib/zod-config";
 
 /** Settings → Agent access forms (FR-AGT-1). Client-safe. */
 

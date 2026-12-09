@@ -1,6 +1,7 @@
 import "server-only";
 
-import { opMetaSchema, resolveOpTime } from "@/lib/offline-queue";
+import { resolveOpTime } from "@/lib/offline-queue";
+import { opMetaSchema } from "@/lib/schemas/offline";
 import type { Json } from "@/lib/supabase/database.types";
 import type { ServiceContext } from "./context";
 import { fail, ok, ServiceError, type Result } from "./result";

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import "@/lib/zod-config";
 import { isIsoDate } from "@/lib/day";
 import { SEARCH_MAX_LENGTH } from "@/lib/history-filters";
 import { normalizeTagName, TAG_MAX_LENGTH } from "@/lib/tags";

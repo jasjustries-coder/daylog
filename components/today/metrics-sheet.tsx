@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { saveTodayMetrics } from "@/components/offline/actions";
-import { dayMetricsSchema } from "@/lib/schemas/day-entry";
+import { loadDayEntrySchemas } from "@/lib/deferred";
 import type { DayMetrics } from "@/lib/services/metrics";
 import { fromMetricsDraft, MetricsFields, toMetricsDraft } from "./metrics-fields";
 
@@ -46,6 +46,7 @@ export function MetricsSheet({ dayId, metrics }: { dayId: string; metrics: DayMe
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const input = fromMetricsDraft(draft);
+    const { dayMetricsSchema } = await loadDayEntrySchemas();
     const parsed = dayMetricsSchema.safeParse(input);
     if (!parsed.success) {
       setErrors(Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0]), i.message])));

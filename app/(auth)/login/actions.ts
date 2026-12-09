@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { z } from "zod";
+import "@/lib/zod-config";
 import { createClient } from "@/lib/supabase/server";
 import { isOwnerEmail } from "@/lib/auth";
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { createClient } from "@/lib/supabase/client";
+import { loadSupabaseClient } from "@/lib/deferred";
 import type { Result } from "@/lib/services/result";
 import { compressPhoto } from "./compress";
 import { PHOTO_BUCKET, photoPaths, type PhotoMime } from "./paths";
@@ -148,6 +148,7 @@ export async function queuePhoto(
 }
 
 async function uploadOne(record: QueuedPhoto, record_: RecordPhoto): Promise<void> {
+  const { createClient } = await loadSupabaseClient();
   const supabase = createClient();
   const { storagePath, thumbPath } = photoPaths({
     userId: record.userId,

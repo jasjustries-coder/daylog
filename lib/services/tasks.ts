@@ -5,6 +5,7 @@ import type { Tables } from "@/lib/supabase/database.types";
 import { idSchema } from "@/lib/schemas/settings";
 import { skipSchema, taskSchema } from "@/lib/schemas/daily";
 import { z } from "zod";
+import "@/lib/zod-config";
 import type { ServiceContext } from "./context";
 import { ensureDay, setDayStatusInProgress } from "./days";
 import { ownsRow } from "./ownership";

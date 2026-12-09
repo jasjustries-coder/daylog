@@ -25,3 +25,14 @@ export async function getUserContext(): Promise<ServiceContext> {
   if (!isOwnerEmail(email, process.env.OWNER_EMAIL)) redirect("/login");
   return { db, userId };
 }
+
+/** Context for a route handler: null (→ 401) instead of a redirect when there is no owner session. */
+export async function getRouteUserContext(): Promise<ServiceContext | null> {
+  await connection();
+  const db = await createClient();
+  const { data } = await db.auth.getClaims();
+  const userId = data?.claims?.sub;
+  const email = typeof data?.claims?.email === "string" ? data.claims.email : null;
+  if (!userId || !isOwnerEmail(email, process.env.OWNER_EMAIL)) return null;
+  return { db, userId };
+}

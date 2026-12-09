@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { ensureLoggableDay } from "@/lib/services/days";
 import { saveReflection, setMoodEnergy } from "@/lib/services/journal";
 import { ok } from "@/lib/services/result";

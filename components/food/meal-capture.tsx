@@ -4,10 +4,10 @@ import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { createMealAction } from "@/components/offline/actions";
-import { createClient } from "@/lib/supabase/client";
+import { loadSupabaseClient } from "@/lib/deferred";
 import { cn } from "@/lib/utils";
 import { queueMealPhoto } from "./photo-queue";
-import { requestAutoSuggest } from "./photo-suggestions";
+import { requestAutoSuggest } from "./auto-suggest";
 
 /**
  * Camera-first meal logging (FR-FOOD-1, FR-FOOD-4): create the meal, open it, and let the photo
@@ -28,6 +28,7 @@ export function useStartMeal() {
       }
       if (result.queued) {
         // Offline: the meal page cannot load, so stay here; the meal (and its photo) sync later.
+        const { createClient } = await loadSupabaseClient();
         const { data } = await createClient().auth.getSession();
         const userId = data.session?.user.id;
         if (file && userId) {

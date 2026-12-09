@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import {
   Apple,
@@ -6,6 +7,8 @@ import {
   ChevronRight,
   CircleCheck,
   ClipboardList,
+  Database,
+  HardDrive,
   Dumbbell,
   Gauge,
   Hash,
@@ -18,6 +21,7 @@ import {
   User,
   type LucideIcon,
 } from "lucide-react";
+import { UsageDot } from "@/components/nav/usage-dot";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { signOut } from "../actions";
@@ -78,6 +82,18 @@ const LINKS: { href: string; label: string; description: string; icon: LucideIco
     icon: Bot,
   },
   {
+    href: "/settings/data",
+    label: "Data",
+    description: "Download JSON, CSV or photos; restore from an export",
+    icon: Database,
+  },
+  {
+    href: "/settings/usage",
+    label: "Storage & usage",
+    description: "Database and photo storage against the free tier",
+    icon: HardDrive,
+  },
+  {
     href: "/settings/install",
     label: "Install the app",
     description: "Android and iPhone home-screen steps",
@@ -97,7 +113,14 @@ export default function SettingsPage() {
                 href={href}
                 className="flex min-h-16 items-center gap-4 px-4 py-3 hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
               >
-                <Icon className="size-5 shrink-0 text-primary" aria-hidden />
+                <span className="relative shrink-0">
+                  <Icon className="size-5 text-primary" aria-hidden />
+                  {href === "/settings/usage" && (
+                    <Suspense fallback={null}>
+                      <UsageDot />
+                    </Suspense>
+                  )}
+                </span>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="font-medium">{label}</span>
                   <span className="truncate text-sm text-muted-foreground">{description}</span>

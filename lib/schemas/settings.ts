@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { MET_DEFAULTS, type WorkoutType } from "@/lib/calories";
+import "@/lib/zod-config";
+import { MET_DEFAULTS, WORKOUT_TYPES } from "@/lib/calories";
 
 /** Zod schemas shared by settings forms (client) and services (server). No server-only imports here. */
 
@@ -104,7 +105,7 @@ export const categorySchema = z.object({
 });
 export type CategoryInput = z.input<typeof categorySchema>;
 
-export const WORKOUT_TYPES = ["strength", "cardio", "sport", "mobility"] as const satisfies readonly WorkoutType[];
+export { WORKOUT_TYPES };
 
 export const exerciseSchema = z.object({
   name: name,

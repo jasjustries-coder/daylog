@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { ensureDay } from "@/lib/services/days";
 import { ok } from "@/lib/services/result";
 import { createTask } from "@/lib/services/tasks";

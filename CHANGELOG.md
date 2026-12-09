@@ -1,5 +1,159 @@
 # Changelog
 
+## Phase 4 — Data safety and polish (in progress)
+
+### Slice A: backups, keep-alive and a tested restore (PRD §7 Reliability and backups)
+
+- `.github/workflows/backup.yml`, weekly job (Sunday 02:00 IST + manual): installs the Postgres client that
+  matches the server's major version (asked from the server, 17 today), dumps `public`, `private` and
+  `supabase_migrations` (`pg_dump -Fc -Z 9`, schema + data), `auth.users` + `auth.identities` (data only), a plain
+  `schema.sql`, `row-counts.txt` for every table and a Storage manifest (name, size, mimetype, updated_at of every
+  photo), checks the dumps with `pg_restore --list`, and commits them to `weekly/YYYY-MM-DD/` in the private
+  `jasjustries-coder/daylog-backups` repo over an SSH deploy key. Keeps every weekly folder (owner: full history from the start). Fails on a
+  missing secret, any error, an empty result or a file at GitHub's 100 MB limit (warns from 80 MB); masks the DB
+  password; writes a size table to the job summary.
+- Same workflow, weekly photo job (Sunday right after the database dump + manual): downloads photos changed since
+  `photos/last_run.txt` into `photos/<same path as the bucket>`, skips files over 50 MB with a warning, refreshes
+  `photos/manifest.json`, moves `last_run.txt` only after every download succeeded, and warns in the job summary
+  when the backup repo's pack size passes 800 MB.
+- `.github/workflows/keepalive.yml` (every 3 days + manual): `GET /api/health` must answer `{"status":"ok"}` and
+  `POST /rest/v1/rpc/health_check` with the publishable key must answer `1`. Both run `select 1` in Postgres
+  through the existing `public.health_check()` (granted to anon since Phase 1), so no new migration.
+- `scripts/backup/storage.mjs` (no dependencies): `manifest`, `download --since --max-bytes`, and
+  `upload --manifest` for restores. `scripts/backup/row-counts.sql`: exact row count per table.
+- `scripts/verify-restore.sh`: restore drill in a throwaway Supabase stack (own project id and ports); dumps with
+  the workflow's flags, restores data and photos, compares row counts, photos and RLS policy counts, then deletes
+  the stack.
+- `docs/RESTORE.md`: backup contents, owner setup, restore into (a) a fresh local stack and (b) a new Supabase
+  project including photos, row-count checks and re-pointing Vercel and GitHub secrets. Restore (a) tested on
+  2026-12-09: 32 of 32 tables, 19 of 19 photos and 110 of 110 RLS policies match.
+- CI: new "Workflow lint" job runs actionlint 1.7.12 (with shellcheck) in Docker on every workflow.
+
+#### Assumptions
+
+- The restore loads data into a schema built by the repo migrations, not the dump's schema, because the
+  migrations also create things outside `public`/`private` (the `photos` bucket and its policies, the trigger on
+  `auth.users`). The dump still has the full schema as a fallback.
+- Only `auth.users` and `auth.identities` are backed up from `auth`: enough to sign in with the same account and
+  keep every row's owner; sessions and refresh tokens are left out.
+- The dumps are custom format (`-Fc -Z 9`, already compressed) rather than gzipped SQL; `pg_restore` reads them
+  directly and can restore single tables.
+- Photos are backed up weekly with the database (owner request), only files changed since the last run. The
+  backup repo grows with the photos; the job warns above 800 MB.
+- Deleting old weekly folders does not shrink git history; the 800 MB warning measures the real pack size, and
+  RESTORE.md explains how to move old photos out.
+- Keep-alive reads the app URL from the optional `APP_URL` Actions variable, defaulting to production.
+
+### Slice C — Lighthouse, client JS and tap targets (PRD §6 Touch/Accessibility, §7 Performance)
+
+- `pnpm lighthouse` (`scripts/lighthouse.mjs`, documented in README): clean `.next-e2e` build with the e2e env,
+  served on :3115, signed in as the local e2e owner, mobile preset with default simulated throttling. Prints
+  performance, accessibility, best practices, LCP/TBT/CLS and the gzipped JS each page's HTML loads; `--runs`,
+  `--pages`, `--scheme=dark`, `--skip-build`; exit 1 below target. Local only, not in CI (scores follow the
+  machine). New dev dependencies `lighthouse` and `chrome-launcher`.
+- Scores, mobile, light theme (perf / a11y / best practices). Before = base commit 5fb12b3; after = median of 3.
+
+  | Page         | Before           | After           | After, dark theme |
+  | ------------ | ---------------- | --------------- | ----------------- |
+  | `/` Today    | 83 / 100 / 96    | 91 / 100 / 100  | 93 / 100 / 100    |
+  | `/plan`      | 100 / 96 / 96    | 100 / 100 / 100 | 100 / 100 / 100   |
+  | `/history`   | 100 / 97 / 96    | 100 / 100 / 100 | 100 / 100 / 100   |
+  | `/insights`  | 99 / 95 / 96     | 100 / 100 / 100 | 100 / 100 / 100   |
+  | `/meal/<id>` | 89–100 / 96 / 96 | 94 / 100 / 100  | 95 / 100 / 100    |
+  | `/settings`  | 100 / 100 / 96   | 100 / 100 / 100 | 100 / 100 / 100   |
+  | `/login`     | 100 / 100 / 100  | 100 / 100 / 100 | 100 / 100 / 100   |
+
+- Today client JS (gzipped, as transferred): 354.8 KB → 229.7 KB (build stats: 215 KB gzip -9, 187 KB brotli as
+  Vercel serves it). Still over the 200 KB gzip budget: React DOM + the Next runtime alone are ~164 KB (`/login`),
+  leaving ~36 KB for Today's own code, which is ~66 KB (task list and offline actions, meal strip, gym card, the
+  offline queue).
+- What moved: zod no longer reaches the client from the shared layout (`opMetaSchema` moved to
+  `lib/schemas/offline.ts`); Today's forms (task, metrics, spend) load their schemas on submit; the browser
+  Supabase client loads on demand (photo uploads, offline session read); the sheet/dialog code
+  (`components/ui/sheet.tsx` → `sheet-impl.tsx`) loads when a sheet first opens; `requestAutoSuggest` split from
+  the photo-suggestions UI; `WORKOUT_TYPES` moved to `lib/calories.ts`. `lib/deferred.ts` preloads all of these
+  2 s after the load event when idle, so a tap doesn't wait and the service worker caches them before going offline.
+- LCP: Today's and a meal's content stream in behind Suspense (React reveals them ~300 ms after the shell), so
+  anything fetched before then counts toward the simulated LCP. The nav tabs now prefetch after load (instead of on
+  sight), and the deleted-photo sweep runs after load. Geist Mono is no longer preloaded (timer, charts and tokens
+  only).
+- Best practices: zod's JIT probe (`new Function`) was reported as a CSP violation on every signed-in page. Every
+  schema module imports `lib/zod-config.ts` (`z.config({ jitless: true })`) first.
+- Accessibility: light `--muted-foreground` oklch(0.556) → oklch(0.5) and `--destructive` → red-700 (WCAG AA on
+  tinted and muted backgrounds); History future days no longer dimmed to 60%; Insights panel titles are `h2`s.
+- Tap targets: Plan timeline rows are 44 px on touch screens (`pointer: coarse`) and stay 32 px with a mouse, set in
+  CSS (`--slot-px`) so the first paint is right. Desktop drag/resize unchanged (mouse only, 32 px rows).
+  `planning.spec.ts` checks the slot and block heights per viewport (44 px on iPhone, Pixel, iPad; 32 px desktop).
+- Tests: unit `tests/unit/lazy.test.ts`; full Playwright suite 217 passed on all four viewports.
+
+#### Assumptions
+
+- The Today JS budget is reported, not met: the remaining Today code is the sections themselves; loading them
+  lazily too would delay what the screen shows first. Production (brotli) is ~187 KB.
+- Lighthouse scores are from a MacBook; a phone check stays part of the phase.
+- `.next-e2e` builds can reuse stale CSS from Turbopack's cache after a `globals.css` edit; `pnpm lighthouse` always
+  builds clean. Playwright's `pnpm build` still reuses the cache (delete `.next-e2e` after CSS token changes).
+- `label-content-name-mismatch` (unscored) on Today task rows and Plan blocks is left as is: their names start
+  with the action ("Open …") or add the time, and e2e selectors use those names.
+
+### Slice B — Export, restore and usage meter (FR-SET-3, FR-SET-4, FR-SET-5)
+
+- Settings → **Data** (`/settings/data`):
+  - "Download JSON": the complete export (`exportAllData`, now format version 2) with a manifest at the top
+    (`format`, `version`, `schema_version` = newest migration `20261209000002`, `exported_at`, `user_id`, row
+    `counts`) and every user table, Phase 3/3.5 included (spends, spend categories, trackers, tags, taggings, photo
+    rows, workout templates, recurring rules, …). Soft-deleted rows are kept; `api_tokens.token_hash` and the notes
+    tsvector are still left out. The `export_data` agent tool returns the same shape.
+  - "Download CSV (zip)": one RFC 4180 CSV per table (objects as JSON, formula-looking cells prefixed with `'`)
+    plus `manifest.json`, zipped server-side with fflate.
+  - "Photos": one zip per month, newest first, labelled "Photos Nov 2026 (34 MB)"; a month over 150 MB is split
+    into parts. The zip is streamed (files downloaded one by one, stored without recompression); unreadable files
+    are listed in `missing.txt`.
+  - All three are GET route handlers under `/api/data/export/*`, session-authenticated (owner only, 401 otherwise),
+    `Cache-Control: no-store, private`, with an attachment file name dated in the owner's timezone.
+- **Restore** (same page): choose a JSON export (≤ 25 MB) → Zod validation and version check in the browser →
+  rows per table → "Merge (skip existing ids)" (default) or "Replace all my data" (typing RESTORE enables the
+  button; the server checks it too) → result summary (added, updated, skipped per table, days rescored, photos
+  not restored). The browser gzips the file before `POST /api/data/import` to stay under Vercel's 4.5 MB request
+  limit; the server refuses anything over 25 MB uncompressed (from the gzip trailer, before inflating) and
+  cross-origin posts.
+  - Server (`lib/services/import.ts`): re-validates, then `prepareImport` (pure) points rows that would collide
+    with an existing unique key at the existing row and rewrites every reference: days by date, tags by name, live
+    categories and spend categories by name, then day metrics, habit logs, tracker values and taggings. Photo rows
+    are kept only when their file is in Storage (live rows without a file are reported).
+  - SQL `public.import_user_data(p_tables, p_mode)`: SECURITY INVOKER, one transaction under the caller's RLS,
+    `user_id` forced to `auth.uid()`, foreign-key order, ids preserved. Merge = `on conflict do nothing`; Replace
+    soft-deletes every current row, copies the profile settings (never `role`), then upserts by id. The per-row
+    score trigger is skipped during the import (`daylog.importing`), and every live day is rescored at the end.
+- Settings → **Storage & usage** (`/settings/usage`): database size vs 500 MB and photo storage (whole bucket)
+  vs 1 GB with progress bars, own photo bytes and file count, and the biggest tables by rows. At ≥ 80% a warning
+  banner shows, and a dot appears on the More tab and on the "Storage & usage" row. SQL `public.usage_stats()`
+  is SECURITY DEFINER, refuses anyone but a signed-in `owner`, returns numbers only; the nav calls it with
+  `p_tables = false`. Limits live in `lib/free-tier.ts` (from the PRD §3 table).
+- Migration `20261209000002_data_tools.sql` (idempotent): score trigger skip, `import_user_data`, `usage_stats`;
+  anon has no execute on either.
+- Tests: unit `tests/unit/data-tools.test.ts` (manifest, CSV escaping and zip, version validation, preview counts,
+  export → import remapping round trip, photo split and month chunks, usage meters, gzip trailer); RLS
+  `tests/rls/data-tools.test.ts` (anon can't call either function, non-owner refused, another user's export
+  merges as all-skipped and Replace fails without touching anything, forced user_id, merge round trip with
+  rescoring, second merge adds nothing, Replace restores exactly and keeps `role`); Playwright
+  `data-tools.spec.ts` on all four viewports (JSON, CSV and photo zip downloads, merge restore of the test's own
+  rows then a skip-all second run, bad file refused, usage bars, 360 px without horizontal scroll).
+
+#### Assumptions
+
+- Agent tokens and the agent log are exported but not restored: a token can't work without its hash, and the log
+  is history. The preview lists them as "Not restored".
+- Merge never changes existing rows, soft-deleted ones included; Replace is the way to bring back a deleted row.
+  Replace leaves agent tokens alone.
+- Restoring from another account (or another project) keeps the original ids. In the same project those ids are
+  taken, so Merge skips them and Replace refuses the file; a fresh project restores everything.
+- Photo files are not part of the JSON restore; rows come back only when the file is already in Storage (same
+  project), so a fresh project needs the photo zips uploaded separately. Thumbnails are not in the photo zips.
+- Storage usage is the whole `photos` bucket, since the 1 GB limit is per project; the user's own share is shown
+  beside it. Sizes use binary MB/GB.
+- Restore uses a route handler rather than a server action because it carries a gzipped file body.
+
 ## Phase 3.5 — Extras
 
 ### Slice P: photo of the day and meal photo suggestions (FR-GYM-9, FR-FOOD-8)

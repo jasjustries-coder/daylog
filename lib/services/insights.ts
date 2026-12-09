@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { completionRate, gymStreaks, movingAverage, usableFactors, type FactorStat } from "@/lib/insights";
 import { insightsRangeSchema } from "@/lib/schemas/insights";
 import type { ServiceContext } from "./context";

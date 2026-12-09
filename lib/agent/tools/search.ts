@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { SEARCH_MAX_LENGTH, splitHighlights } from "@/lib/history-filters";
 import { search as searchHistory } from "@/lib/services/search";
 import { ok } from "@/lib/services/result";

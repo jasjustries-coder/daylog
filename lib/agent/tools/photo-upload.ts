@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { createPhotoUpload } from "@/lib/services/photos";
 import { ok } from "@/lib/services/result";
 import { defineTool } from "../registry";
