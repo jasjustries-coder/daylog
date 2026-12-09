@@ -1,5 +1,6 @@
 import { Suspense, type ReactNode } from "react";
 import { AppNav, NavShell } from "@/components/nav/app-nav";
+import { UsageDot } from "@/components/nav/usage-dot";
 import { OfflineSync, PendingChangesBadge } from "@/components/offline/sync";
 import { KeyboardInset } from "@/components/pwa/keyboard-inset";
 import { RunningTimerBar } from "@/components/today/running-timer-bar";
@@ -10,7 +11,13 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <>
       <Suspense fallback={<NavShell pathname={null} />}>
-        <AppNav />
+        <AppNav
+          moreBadge={
+            <Suspense fallback={null}>
+              <UsageDot />
+            </Suspense>
+          }
+        />
       </Suspense>
       <div className="flex min-h-dvh flex-col sm:pl-20 lg:pl-60">
         <Suspense fallback={null}>
