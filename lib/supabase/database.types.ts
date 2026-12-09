@@ -703,6 +703,9 @@ isOneToOne: false
               "date": string,"day_id": string,"mood": number,"score": number
             }[]
                            },
+"import_user_data":
+{ Args: { "p_mode"?: string,"p_tables": Json }; Returns: Json
+                           },
 "photo_ai_hit":
 { Args: { "p_day": string,"p_limit"?: number,"p_user_id": string }; Returns: {
               "allowed": boolean,"used": number
@@ -718,6 +721,9 @@ isOneToOne: false
 { Args: { "p_from"?: string,"p_gym"?: boolean,"p_limit"?: number,"p_mood_max"?: number,"p_mood_min"?: number,"p_query": string,"p_tag"?: string,"p_to"?: string,"p_user_id": string }; Returns: {
               "date": string,"day_id": string,"entity_id": string,"kind": string,"meal_id": string,"rank": number,"snippet": string
             }[]
+                           },
+"usage_stats":
+{ Args: { "p_tables"?: boolean }; Returns: Json
                            }
           }
           Enums: {

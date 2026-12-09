@@ -44,6 +44,64 @@
   RESTORE.md explains how to move old photos out.
 - Keep-alive reads the app URL from the optional `APP_URL` Actions variable, defaulting to production.
 
+### Slice B — Export, restore and usage meter (FR-SET-3, FR-SET-4, FR-SET-5)
+
+- Settings → **Data** (`/settings/data`):
+  - "Download JSON": the complete export (`exportAllData`, now format version 2) with a manifest at the top
+    (`format`, `version`, `schema_version` = newest migration `20261209000002`, `exported_at`, `user_id`, row
+    `counts`) and every user table, Phase 3/3.5 included (spends, spend categories, trackers, tags, taggings, photo
+    rows, workout templates, recurring rules, …). Soft-deleted rows are kept; `api_tokens.token_hash` and the notes
+    tsvector are still left out. The `export_data` agent tool returns the same shape.
+  - "Download CSV (zip)": one RFC 4180 CSV per table (objects as JSON, formula-looking cells prefixed with `'`)
+    plus `manifest.json`, zipped server-side with fflate.
+  - "Photos": one zip per month, newest first, labelled "Photos Nov 2026 (34 MB)"; a month over 150 MB is split
+    into parts. The zip is streamed (files downloaded one by one, stored without recompression); unreadable files
+    are listed in `missing.txt`.
+  - All three are GET route handlers under `/api/data/export/*`, session-authenticated (owner only, 401 otherwise),
+    `Cache-Control: no-store, private`, with an attachment file name dated in the owner's timezone.
+- **Restore** (same page): choose a JSON export (≤ 25 MB) → Zod validation and version check in the browser →
+  rows per table → "Merge (skip existing ids)" (default) or "Replace all my data" (typing RESTORE enables the
+  button; the server checks it too) → result summary (added, updated, skipped per table, days rescored, photos
+  not restored). The browser gzips the file before `POST /api/data/import` to stay under Vercel's 4.5 MB request
+  limit; the server refuses anything over 25 MB uncompressed (from the gzip trailer, before inflating) and
+  cross-origin posts.
+  - Server (`lib/services/import.ts`): re-validates, then `prepareImport` (pure) points rows that would collide
+    with an existing unique key at the existing row and rewrites every reference: days by date, tags by name, live
+    categories and spend categories by name, then day metrics, habit logs, tracker values and taggings. Photo rows
+    are kept only when their file is in Storage (live rows without a file are reported).
+  - SQL `public.import_user_data(p_tables, p_mode)`: SECURITY INVOKER, one transaction under the caller's RLS,
+    `user_id` forced to `auth.uid()`, foreign-key order, ids preserved. Merge = `on conflict do nothing`; Replace
+    soft-deletes every current row, copies the profile settings (never `role`), then upserts by id. The per-row
+    score trigger is skipped during the import (`daylog.importing`), and every live day is rescored at the end.
+- Settings → **Storage & usage** (`/settings/usage`): database size vs 500 MB and photo storage (whole bucket)
+  vs 1 GB with progress bars, own photo bytes and file count, and the biggest tables by rows. At ≥ 80% a warning
+  banner shows, and a dot appears on the More tab and on the "Storage & usage" row. SQL `public.usage_stats()`
+  is SECURITY DEFINER, refuses anyone but a signed-in `owner`, returns numbers only; the nav calls it with
+  `p_tables = false`. Limits live in `lib/free-tier.ts` (from the PRD §3 table).
+- Migration `20261209000002_data_tools.sql` (idempotent): score trigger skip, `import_user_data`, `usage_stats`;
+  anon has no execute on either.
+- Tests: unit `tests/unit/data-tools.test.ts` (manifest, CSV escaping and zip, version validation, preview counts,
+  export → import remapping round trip, photo split and month chunks, usage meters, gzip trailer); RLS
+  `tests/rls/data-tools.test.ts` (anon can't call either function, non-owner refused, another user's export
+  merges as all-skipped and Replace fails without touching anything, forced user_id, merge round trip with
+  rescoring, second merge adds nothing, Replace restores exactly and keeps `role`); Playwright
+  `data-tools.spec.ts` on all four viewports (JSON, CSV and photo zip downloads, merge restore of the test's own
+  rows then a skip-all second run, bad file refused, usage bars, 360 px without horizontal scroll).
+
+#### Assumptions
+
+- Agent tokens and the agent log are exported but not restored: a token can't work without its hash, and the log
+  is history. The preview lists them as "Not restored".
+- Merge never changes existing rows, soft-deleted ones included; Replace is the way to bring back a deleted row.
+  Replace leaves agent tokens alone.
+- Restoring from another account (or another project) keeps the original ids. In the same project those ids are
+  taken, so Merge skips them and Replace refuses the file; a fresh project restores everything.
+- Photo files are not part of the JSON restore; rows come back only when the file is already in Storage (same
+  project), so a fresh project needs the photo zips uploaded separately. Thumbnails are not in the photo zips.
+- Storage usage is the whole `photos` bucket, since the 1 GB limit is per project; the user's own share is shown
+  beside it. Sizes use binary MB/GB.
+- Restore uses a route handler rather than a server action because it carries a gzipped file body.
+
 ## Phase 3.5 — Extras
 
 ### Slice P: photo of the day and meal photo suggestions (FR-GYM-9, FR-FOOD-8)

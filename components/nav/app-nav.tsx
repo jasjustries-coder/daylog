@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -9,11 +10,12 @@ import { isActive, NAV_ITEMS } from "./nav-items";
  * One nav, three layouts (PRD §6): bottom tab bar under 640px, a navigation rail from 640px,
  * and a labelled left sidebar from 1024px.
  */
-export function AppNav() {
-  return <NavShell pathname={usePathname()} />;
+export function AppNav({ moreBadge }: { moreBadge?: ReactNode }) {
+  return <NavShell pathname={usePathname()} moreBadge={moreBadge} />;
 }
 
-export function NavShell({ pathname }: { pathname: string | null }) {
+/** `moreBadge` sits on the More icon (the usage warning dot, FR-SET-5). */
+export function NavShell({ pathname, moreBadge }: { pathname: string | null; moreBadge?: ReactNode }) {
   return (
     <nav
       aria-label="Main"
@@ -43,7 +45,10 @@ export function NavShell({ pathname }: { pathname: string | null }) {
                   active && "text-primary hover:text-primary sm:bg-primary/10",
                 )}
               >
-                <Icon className="size-6 lg:size-5" aria-hidden />
+                <span className="relative">
+                  <Icon className="size-6 lg:size-5" aria-hidden />
+                  {href === "/settings" && moreBadge}
+                </span>
                 <span>{label}</span>
               </Link>
             </li>
