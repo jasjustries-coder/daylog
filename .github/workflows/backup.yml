@@ -1,7 +1,7 @@
 name: Backup
 
-# Weekly database dump + Storage manifest, and a monthly copy of new photos, committed to the
-# private repo jasjustries-coder/daylog-backups. Restore steps: docs/RESTORE.md.
+# Weekly database dump + Storage manifest, and a weekly copy of new photos, committed to the
+# private repo jasjustries-coder/daylog-backups. Every weekly folder is kept (owner: full history from the start). Restore steps: docs/RESTORE.md.
 #
 # Secrets (repo → Settings → Secrets and variables → Actions):
 #   SUPABASE_DB_URL            session pooler connection string (port 5432, user postgres.<ref>)
@@ -11,15 +11,14 @@ name: Backup
 
 on:
   schedule:
-    - cron: "30 20 * * 6" # weekly: Sunday 02:00 IST
-    - cron: "0 0 1 * *" # monthly photos: 1st of the month, 05:30 IST
+    - cron: "30 20 * * 6" # weekly: Sunday 02:00 IST (database, then new photos)
   workflow_dispatch:
     inputs:
       run:
         description: Which backup to run
         type: choice
         options: [weekly, photos, both]
-        default: weekly
+        default: both
 
 permissions:
   contents: read
@@ -31,7 +30,6 @@ concurrency:
 
 env:
   BACKUP_REPO: jasjustries-coder/daylog-backups
-  KEEP_WEEKLY: 12
   # GitHub rejects files over 100 MB; warn well before that.
   WARN_FILE_MB: 80
   MAX_PHOTO_BYTES: 52428800 # skip single photos over 50 MB
@@ -155,15 +153,13 @@ jobs:
           echo >> "$GITHUB_STEP_SUMMARY"
           echo "Tables: $(wc -l < "$DIR/row-counts.txt"), photos: $(node -p 'require(process.argv[1]).count' "$DIR/storage-manifest.json")" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Keep the last ${{ env.KEEP_WEEKLY }} weekly folders, commit and push
+      - name: Commit and push (all weekly folders are kept)
         working-directory: backups
         env:
           DAY: ${{ steps.dump.outputs.day }}
         run: |
           git config user.name "daylog-backup"
           git config user.email "daylog-backup@users.noreply.github.com"
-          old=$(find weekly -mindepth 1 -maxdepth 1 -type d | sort | head -n -"$KEEP_WEEKLY")
-          for d in $old; do echo "Removing $d"; git rm -rq "$d"; done
           git add -A weekly
           if git diff --cached --quiet; then
             echo "::error::Nothing to commit: the backup produced no changes"
@@ -177,10 +173,10 @@ jobs:
         run: echo "### Weekly backup FAILED — check the log above; the last good backup is unchanged." >> "$GITHUB_STEP_SUMMARY"
 
   photos:
-    name: Monthly photo backup
+    name: Weekly photo backup
     # After `weekly` when both run (they push to the same repo); a skipped or failed weekly does not stop it.
     needs: [weekly]
-    if: ${{ !cancelled() && (github.event.schedule == '0 0 1 * *' || (github.event_name == 'workflow_dispatch' && inputs.run != 'weekly')) }}
+    if: ${{ !cancelled() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run != 'weekly')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

@@ -3,11 +3,11 @@
 Daylog's data lives in one Supabase project (Postgres + the private `photos` bucket). Two GitHub Actions
 workflows protect it:
 
-| Workflow                                | When                                                       | What                                                                                                         |
-| --------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `.github/workflows/backup.yml` → weekly | Sunday 02:00 IST (`30 20 * * 6` UTC) and on demand         | Database dump + Storage manifest → `weekly/YYYY-MM-DD/` in `jasjustries-coder/daylog-backups` (last 12 kept) |
-| `.github/workflows/backup.yml` → photos | 1st of the month 05:30 IST (`0 0 1 * *` UTC) and on demand | Photos changed since the last run → `photos/` in the same repo                                               |
-| `.github/workflows/keepalive.yml`       | Every 3 days, 08:30 IST, and on demand                     | `select 1` through `/api/health` and through PostgREST, so the free project never pauses                     |
+| Workflow                                | When                                                           | What                                                                                                            |
+| --------------------------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `.github/workflows/backup.yml` → weekly | Sunday 02:00 IST (`30 20 * * 6` UTC) and on demand             | Database dump + Storage manifest → `weekly/YYYY-MM-DD/` in `jasjustries-coder/daylog-backups` (every week kept) |
+| `.github/workflows/backup.yml` → photos | Sunday 02:00 IST, right after the database dump, and on demand | Photos changed since the last run → `photos/` in the same repo                                                  |
+| `.github/workflows/keepalive.yml`       | Every 3 days, 08:30 IST, and on demand                         | `select 1` through `/api/health` and through PostgREST, so the free project never pauses                        |
 
 A failed run shows red in the Actions tab and GitHub emails the owner.
 
@@ -138,7 +138,7 @@ run `scripts/verify-restore.sh` instead: it does all of this in a throwaway stac
    node scripts/backup/storage.mjs manifest /tmp/restored.json   # count and total_bytes should match the backup manifest
    ```
 
-   Photos newer than the last monthly run are not in `photos/` yet; they are listed in
+   Photos newer than the last weekly run are not in `photos/` yet; they are listed in
    `storage-manifest.json`, and the upload names them.
 
 5. `pnpm dev`, sign in with the owner email (the password hash came with `auth.dump`; locally the magic link

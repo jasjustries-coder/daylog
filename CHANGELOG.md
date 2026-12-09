@@ -9,10 +9,10 @@
   `supabase_migrations` (`pg_dump -Fc -Z 9`, schema + data), `auth.users` + `auth.identities` (data only), a plain
   `schema.sql`, `row-counts.txt` for every table and a Storage manifest (name, size, mimetype, updated_at of every
   photo), checks the dumps with `pg_restore --list`, and commits them to `weekly/YYYY-MM-DD/` in the private
-  `jasjustries-coder/daylog-backups` repo over an SSH deploy key. Keeps the last 12 weekly folders. Fails on a
+  `jasjustries-coder/daylog-backups` repo over an SSH deploy key. Keeps every weekly folder (owner: full history from the start). Fails on a
   missing secret, any error, an empty result or a file at GitHub's 100 MB limit (warns from 80 MB); masks the DB
   password; writes a size table to the job summary.
-- Same workflow, monthly photo job (1st of the month + manual): downloads photos changed since
+- Same workflow, weekly photo job (Sunday right after the database dump + manual): downloads photos changed since
   `photos/last_run.txt` into `photos/<same path as the bucket>`, skips files over 50 MB with a warning, refreshes
   `photos/manifest.json`, moves `last_run.txt` only after every download succeeded, and warns in the job summary
   when the backup repo's pack size passes 800 MB.
@@ -38,8 +38,8 @@
   keep every row's owner; sessions and refresh tokens are left out.
 - The dumps are custom format (`-Fc -Z 9`, already compressed) rather than gzipped SQL; `pg_restore` reads them
   directly and can restore single tables.
-- The monthly photo job runs at 05:30 IST on the 1st (`0 0 1 * *` UTC), since 02:00 IST on the 1st would be the
-  last day of the previous month in UTC cron.
+- Photos are backed up weekly with the database (owner request), only files changed since the last run. The
+  backup repo grows with the photos; the job warns above 800 MB.
 - Deleting old weekly folders does not shrink git history; the 800 MB warning measures the real pack size, and
   RESTORE.md explains how to move old photos out.
 - Keep-alive reads the app URL from the optional `APP_URL` Actions variable, defaulting to production.
