@@ -1,4 +1,5 @@
 import { z } from "zod";
+import "@/lib/zod-config";
 import { isTime24 } from "@/lib/meals";
 import { MAX_SPEND_PAISE } from "@/lib/spend";
 

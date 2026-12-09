@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { offDisplayName } from "@/lib/openfoodfacts";
 import { foodQuerySchema } from "@/lib/schemas/food-search";
 import { searchFoods } from "@/lib/services/food-search";

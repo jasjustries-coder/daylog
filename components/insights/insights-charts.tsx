@@ -73,8 +73,8 @@ export function ChartCard({
   return (
     <Card aria-labelledby={`${id}-title`} role="region" data-chart-card={id}>
       <CardHeader>
-        <CardTitle id={`${id}-title`} className="font-semibold">
-          {title}
+        <CardTitle className="font-semibold">
+          <h2 id={`${id}-title`}>{title}</h2>
         </CardTitle>
         {summary && <CardDescription>{summary}</CardDescription>}
       </CardHeader>

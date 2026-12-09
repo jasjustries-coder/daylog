@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { ensureLoggableDay } from "@/lib/services/days";
 import { getDayMetrics, saveDayMetrics } from "@/lib/services/metrics";
 import { fail, ok } from "@/lib/services/result";

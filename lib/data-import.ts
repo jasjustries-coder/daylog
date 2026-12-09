@@ -3,6 +3,7 @@
  * Used in the browser (preview) and on the server (before calling `import_user_data`).
  */
 import { z } from "zod";
+import "@/lib/zod-config";
 import { EXPORT_FORMAT, EXPORT_VERSION } from "./data-export";
 
 /** Tables restored, in foreign-key order (same order as `import_user_data`). `profiles` only in Replace mode. */

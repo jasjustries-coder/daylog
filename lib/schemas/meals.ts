@@ -1,4 +1,5 @@
 import { z } from "zod";
+import "@/lib/zod-config";
 import { isTime24, MEAL_TYPES, SCALES } from "@/lib/meals";
 
 /** Zod schemas for meals, items and photos, shared by forms (client) and services (server). */

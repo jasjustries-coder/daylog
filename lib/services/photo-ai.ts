@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import {
   buildGeminiRequest,
   DEFAULT_GEMINI_BASE_URL,

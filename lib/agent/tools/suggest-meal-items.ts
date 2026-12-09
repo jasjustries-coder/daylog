@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { portionAmountSchema, portionUnitSchema } from "@/lib/photo-ai";
 import { suggestMealItems } from "@/lib/services/photo-ai";
 import { ok } from "@/lib/services/result";

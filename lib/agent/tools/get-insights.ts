@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { daysBetween, MAX_RANGE_DAYS } from "@/lib/insights";
 import { getInsights } from "@/lib/services/insights";
 import { getSpendInsights } from "@/lib/services/spend-insights";

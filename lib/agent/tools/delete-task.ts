@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { softDeleteTask } from "@/lib/services/tasks";
 import { defineTool } from "../registry";
 import { idField } from "./shared";

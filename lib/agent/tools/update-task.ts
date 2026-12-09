@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { TASK_STATUSES } from "@/lib/tasks";
 import { dbTimeToHm } from "@/lib/time";
 import { fail, ok } from "@/lib/services/result";

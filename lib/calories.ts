@@ -1,6 +1,7 @@
 /** Calorie helpers (FR-GYM-8, FR-ANL-1). Pure. Results are estimates and are labelled as such in the UI. */
 
 export type WorkoutType = "strength" | "cardio" | "sport" | "mobility";
+export const WORKOUT_TYPES = ["strength", "cardio", "sport", "mobility"] as const satisfies readonly WorkoutType[];
 
 /** Default MET per workout type when no exercise MET was logged. */
 export const MET_DEFAULTS: Record<WorkoutType, number> = {

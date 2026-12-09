@@ -1,6 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
+import "@/lib/zod-config";
 import { NOTE_ENTITY_TYPES } from "@/lib/schemas/daily";
 import { ensureLoggableDay } from "@/lib/services/days";
 import { createNote } from "@/lib/services/journal";

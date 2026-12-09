@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { waitingLabel, type QueuedOp } from "@/lib/offline-queue";
 import { getOpsSnapshot, getServerOpsSnapshot, opStore, subscribeOps } from "@/lib/offline-store";
 import { setPhotoGate, startPhotoQueue } from "@/lib/photos/queue";
+import { afterLoadIdle, preloadDeferred } from "@/lib/deferred";
 // Registers every queueable action so queued ops can be replayed from any page.
 import "./actions";
 import { setOnApplied, syncNow } from "./queue";
@@ -30,7 +31,10 @@ export function OfflineSync() {
     // A photo of a meal created offline waits until that meal exists on the server.
     setPhotoGate(async (entityId) => (await opStore.all()).some((op) => op.id === entityId));
     startPhotoQueue(recordPhotoAction);
-    if (navigator.onLine) void sweepDeletedPhotosAction().catch(() => undefined);
+    // Housekeeping, so it waits until the page has painted.
+    const cancelSweep = afterLoadIdle(() => {
+      if (navigator.onLine) void sweepDeletedPhotosAction().catch(() => undefined);
+    });
     setOnApplied(() => router.refresh());
 
     const onOnline = () => void syncNow({ resetBackoff: true });
@@ -41,7 +45,10 @@ export function OfflineSync() {
     document.addEventListener("visibilitychange", onVisible);
     const interval = setInterval(() => void syncNow(), SYNC_EVERY_MS);
     void syncNow();
+    const cancelPreload = preloadDeferred();
     return () => {
+      cancelPreload();
+      cancelSweep();
       window.removeEventListener("online", onOnline);
       document.removeEventListener("visibilitychange", onVisible);
       clearInterval(interval);

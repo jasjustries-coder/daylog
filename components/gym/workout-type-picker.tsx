@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { startWorkout, startWorkoutFromTemplate } from "@/components/offline/actions";
 import type { WorkoutType } from "@/lib/calories";
 import type { Result } from "@/lib/services/result";
-import { WORKOUT_TYPES } from "@/lib/schemas/settings";
+import { WORKOUT_TYPES } from "@/lib/calories";
 import type { TemplateOption } from "@/lib/templates";
 import { WORKOUT_TYPE_LABEL } from "@/lib/workouts";
 import { cn } from "@/lib/utils";
