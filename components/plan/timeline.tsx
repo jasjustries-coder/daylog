@@ -31,9 +31,19 @@ import {
 } from "@/lib/timeline";
 import { cn } from "@/lib/utils";
 
-const SLOT_PX = 32;
-const PX_PER_MIN = SLOT_PX / SLOT_MINUTES;
+/**
+ * One 30-minute row is 32 px with a mouse and 44 px on touch screens (PRD §6: tap targets ≥ 44 px), set in CSS
+ * (`--slot-px` on the grid) so the server render and the first paint already have the right height. Dragging is
+ * mouse-only (fine pointer), where a row is always 32 px, so the drag maths can use the constant.
+ */
+const FINE_SLOT_PX = 32;
+const PX_PER_MIN = FINE_SLOT_PX / SLOT_MINUTES;
 const DESKTOP_QUERY = "(min-width: 1024px) and (pointer: fine)";
+
+/** CSS length for `minutes` of the grid: rows of `--slot-px`. */
+function px(minutes: number): string {
+  return `calc(var(--slot-px) * ${minutes / SLOT_MINUTES})`;
+}
 
 function subscribeDesktop(onChange: () => void) {
   const mq = window.matchMedia(DESKTOP_QUERY);
@@ -81,7 +91,6 @@ export function PlanTimeline({ tasks, categories }: { tasks: Task[]; categories:
   const untimed = optimistic.length - spans.length;
   const range = timelineRange(spans);
   const placed = layoutBlocks(spans);
-  const height = (range.end - range.start) * PX_PER_MIN;
   const hours: number[] = [];
   for (let m = range.start; m <= range.end; m += 60) hours.push(m);
   const slots: number[] = [];
@@ -157,13 +166,17 @@ export function PlanTimeline({ tasks, categories }: { tasks: Task[]; categories:
           : "Tap a free slot to add a task, or a block to change its time."}
         {untimed > 0 && ` ${untimed} ${untimed === 1 ? "task has" : "tasks have"} no time.`}
       </p>
-      <div className="relative flex select-none" style={{ height }} data-testid="plan-timeline">
+      <div
+        className="relative flex select-none [--slot-px:32px] pointer-coarse:[--slot-px:44px]"
+        style={{ height: px(range.end - range.start) }}
+        data-testid="plan-timeline"
+      >
         <div className="relative w-12 shrink-0" aria-hidden>
           {hours.map((m) => (
             <span
               key={m}
               className="absolute right-2 -translate-y-1/2 text-xs text-muted-foreground tabular-nums"
-              style={{ top: (m - range.start) * PX_PER_MIN }}
+              style={{ top: px(m - range.start) }}
             >
               {timelineLabel(m)}
             </span>
@@ -178,7 +191,7 @@ export function PlanTimeline({ tasks, categories }: { tasks: Task[]; categories:
                 "absolute inset-x-0 border-t",
                 m % 60 === 0 ? "border-border" : "border-border/40 border-dashed",
               )}
-              style={{ top: (m - range.start) * PX_PER_MIN }}
+              style={{ top: px(m - range.start) }}
             />
           ))}
           <div role="group" aria-label="Free time slots">
@@ -199,7 +212,7 @@ export function PlanTimeline({ tasks, categories }: { tasks: Task[]; categories:
                   onFocus={() => setFocusedSlot(m)}
                   onKeyDown={(e) => onSlotKey(e, m)}
                   className="group absolute inset-x-0 flex items-center gap-1 rounded-md px-2 text-xs text-primary outline-none hover:bg-primary/5 focus-visible:bg-primary/5 focus-visible:ring-3 focus-visible:ring-ring/50"
-                  style={{ top: (m - range.start) * PX_PER_MIN, height: SLOT_PX }}
+                  style={{ top: px(m - range.start), height: px(SLOT_MINUTES) }}
                 >
                   <span className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100">
                     <Plus className="size-3.5" aria-hidden /> {timelineLabel(m)}
@@ -219,8 +232,8 @@ export function PlanTimeline({ tasks, categories }: { tasks: Task[]; categories:
                   key={t.id}
                   className="absolute px-0.5"
                   style={{
-                    top: (live.start - range.start) * PX_PER_MIN,
-                    height: (live.end - live.start) * PX_PER_MIN,
+                    top: px(live.start - range.start),
+                    height: px(live.end - live.start),
                     left: `${(lane / lanes) * 100}%`,
                     width: `${100 / lanes}%`,
                   }}

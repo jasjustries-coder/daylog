@@ -283,6 +283,17 @@ test("time-block view: tap to edit on phones, drag to move and resize on desktop
   await expect(block("09:00–10:00")).toBeVisible();
   await expectNoHorizontalScroll(page);
 
+  // Rows are 44 px on touch screens (tap targets, PRD §6) and 32 px with a mouse; a free slot is one row and the
+  // one-hour block two rows.
+  const coarse = await page.evaluate(() => matchMedia("(pointer: coarse)").matches);
+  const row = coarse ? 44 : 32;
+  const slotBox = (await timeline
+    .getByRole("button", { name: /^Free slot / })
+    .first()
+    .boundingBox())!;
+  expect(Math.round(slotBox.height)).toBe(row);
+  expect(Math.round((await block("09:00–10:00").boundingBox())!.height)).toBe(2 * row);
+
   const desktop = (page.viewportSize()?.width ?? 0) >= 1024;
   if (desktop) {
     // 32 px per 30 minutes: drag the block down one hour, then its bottom edge down 30 minutes.
